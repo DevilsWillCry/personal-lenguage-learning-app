@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
 import { AiUnavailableError } from "./ai/types";
 import { getAiCapabilities } from "./ai/registry";
 import { authRoutes } from "./auth/routes";
@@ -11,6 +12,7 @@ export function createApp(): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
   app.onError((err, c) => {
+    if (err instanceof HTTPException) return err.getResponse();
     if (err instanceof AiUnavailableError) return c.json({ message: err.message }, 503);
     console.error(err);
     return c.json({ message: "Internal error" }, 500);

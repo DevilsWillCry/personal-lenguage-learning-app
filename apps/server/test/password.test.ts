@@ -10,6 +10,8 @@ describe("password hashing", () => {
 
   it("uses the documented format and default iterations", async () => {
     const stored = await hashPassword("x");
+    expect(stored.startsWith("pbkdf2$sha256$100000$")).toBe(true);
+    expect(await verifyPassword("x", stored)).toBe(true);
     const parts = stored.split("$");
     expect(parts.slice(0, 3)).toEqual(["pbkdf2", "sha256", "100000"]);
     expect(parts).toHaveLength(5);

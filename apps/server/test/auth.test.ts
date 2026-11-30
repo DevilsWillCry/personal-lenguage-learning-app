@@ -76,9 +76,15 @@ describe("auth", () => {
     expect(res.status).toBe(401);
   });
 
-  it("logout clears the cookie", async () => {
-    const res = await SELF.fetch(`${URL_BASE}/api/auth/logout`, { method: "POST" });
+  it("logout clears the cookie for a logged-in session", async () => {
+    const cookie = cookieFrom(await login(PASSWORD));
+    const res = await SELF.fetch(`${URL_BASE}/api/auth/logout`, { method: "POST", headers: { Cookie: cookie } });
     expect(res.status).toBe(204);
     expect(res.headers.get("set-cookie") ?? "").toMatch(/sid=;|Max-Age=0/);
+  });
+
+  it("logout without a session is 401", async () => {
+    const res = await SELF.fetch(`${URL_BASE}/api/auth/logout`, { method: "POST" });
+    expect(res.status).toBe(401);
   });
 });

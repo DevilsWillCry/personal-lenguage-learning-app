@@ -7,7 +7,7 @@
     "dev": "wrangler dev",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
-    "hash-password": "node scripts/hash-password.mjs"
+    "hash-password": "jiti scripts/hash-password.ts"
   },
   "dependencies": {
     "@lla/shared": "workspace:*",
