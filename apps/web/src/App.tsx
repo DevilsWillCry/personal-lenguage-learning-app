@@ -4,6 +4,8 @@ import { AppShell } from "./components/AppShell";
 import { Link } from "react-router-dom";
 import { Dashboard } from "./pages/Dashboard";
 import { Login } from "./pages/Login";
+import { Progress } from "./pages/Progress";
+import { Settings } from "./pages/Settings";
 import { AssessmentIntro } from "./pages/assessment/AssessmentIntro";
 import { AssessmentResult } from "./pages/assessment/AssessmentResult";
 import { AssessmentRun } from "./pages/assessment/AssessmentRun";
@@ -33,16 +35,6 @@ function Practice() {
   );
 }
 
-/** Placeholder until Progress is built; it offers the placement assessment. */
-function OffersAssessment({ title }: { title: string }) {
-  return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-2xl font-semibold">{title}</h2>
-      <Link to="/assessment" className="text-accent">Take the placement assessment</Link>
-    </section>
-  );
-}
-
 export function App() {
   return (
     <Routes>
@@ -68,11 +60,11 @@ export function App() {
                 <Route path="/library/vocab/new" element={<VocabEditor />} />
                 <Route path="/library/vocab/:id" element={<VocabCard />} />
                 <Route path="/library/vocab/:id/edit" element={<VocabEditor />} />
-                <Route path="/progress" element={<OffersAssessment title="Progress" />} />
+                <Route path="/progress" element={<Progress />} />
                 <Route path="/assessment" element={<AssessmentIntro />} />
                 <Route path="/assessment/:id" element={<AssessmentRun />} />
                 <Route path="/assessment/:id/result" element={<AssessmentResult />} />
-                <Route path="/settings" element={<Placeholder title="Settings" />} />
+                <Route path="/settings" element={<Settings />} />
                 <Route path="*" element={<Placeholder title="Not found" />} />
               </Routes>
             </AppShell>

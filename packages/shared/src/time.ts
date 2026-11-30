@@ -25,3 +25,30 @@ export function localDayBounds(now: Date, timeZone: string): { start: Date; end:
   const d = local.getUTCDate();
   return { start: localMidnight(y, m, d, timeZone), end: localMidnight(y, m, d + 1, timeZone) };
 }
+
+/** Local calendar date (YYYY-MM-DD) of `at` in `timeZone`. */
+export function localDate(at: Date, timeZone: string): string {
+  const local = new Date(at.getTime() + tzOffsetMs(at, timeZone));
+  return local.toISOString().slice(0, 10);
+}
+
+/**
+ * The last `count` local calendar weeks (Monday start, oldest first), ending with the week containing `now`.
+ * `date` is the local Monday (YYYY-MM-DD); bounds are DST-safe local midnights.
+ */
+export function localWeeks(now: Date, timeZone: string, count: number): { date: string; start: Date; end: Date }[] {
+  const local = new Date(now.getTime() + tzOffsetMs(now, timeZone));
+  const y = local.getUTCFullYear();
+  const m = local.getUTCMonth();
+  const monday = local.getUTCDate() - ((local.getUTCDay() + 6) % 7);
+  const weeks = [];
+  for (let i = count - 1; i >= 0; i--) {
+    const d = monday - 7 * i;
+    weeks.push({
+      date: new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10),
+      start: localMidnight(y, m, d, timeZone),
+      end: localMidnight(y, m, d + 7, timeZone),
+    });
+  }
+  return weeks;
+}

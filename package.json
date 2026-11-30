@@ -11,7 +11,8 @@
     "typecheck": "pnpm -r typecheck",
     "build-seed": "pnpm --filter server build-seed",
     "seed": "pnpm build-seed && pnpm --filter server exec wrangler d1 execute lla --local --file=../../.seed/seed.sql",
-    "seed:remote": "pnpm build-seed && pnpm --filter server exec wrangler d1 execute lla --remote --file=../../.seed/seed.sql"
+    "seed:remote": "pnpm build-seed && pnpm --filter server exec wrangler d1 execute lla --remote --file=../../.seed/seed.sql",
+    "backup:pull": "mkdir -p backups && pnpm --filter server exec wrangler d1 export lla --remote --output=../../backups/lla-$(date +%F).sql"
   },
   "devDependencies": {
     "concurrently": "^10.0.7",

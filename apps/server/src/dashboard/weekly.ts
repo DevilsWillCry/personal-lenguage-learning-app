@@ -1,18 +1,12 @@
 import { and, count, gte, isNotNull, lt, sql, sum, type SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
-import { localDayBounds } from "@lla/shared";
+import { localDate, localDayBounds } from "@lla/shared";
 import type { DB } from "../db/client";
 import { activityLog, reviewLogs, studySessions } from "../db/schema";
 
 export const WEEK_DAYS = 7;
 
 export type Day = { date: string; start: Date; end: Date };
-
-function localDate(at: Date, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(at);
-  const get = (t: string) => parts.find((p) => p.type === t)!.value;
-  return `${get("year")}-${get("month")}-${get("day")}`;
-}
 
 /** The last 7 local days (oldest first), ending with the day containing `now`. */
 export function lastLocalDays(now: Date, timeZone: string): Day[] {
@@ -26,14 +20,14 @@ export function lastLocalDays(now: Date, timeZone: string): Day[] {
   return days;
 }
 
-/** Day index (0..6) of a timestamp column, for rows already restricted to the week. */
-function bucket(col: SQLiteColumn, days: Day[]): SQL<number> {
+/** Bucket index (0..n-1) of a timestamp column, for rows already restricted to the buckets' range. */
+export function bucket(col: SQLiteColumn, days: Day[]): SQL<number> {
   const whens = days.slice(1).map((d, i) => sql`WHEN ${col} < ${d.start.getTime()} THEN ${i}`);
   return sql<number>`CASE ${sql.join(whens, sql` `)} ELSE ${days.length - 1} END`;
 }
 
 /**
- * Unexecuted per-day aggregates for the week. Each is a range scan on its timestamp index:
+ * Unexecuted per-bucket aggregates (days of the week, or weeks for Progress). Each is a range scan on its timestamp index:
  * review counts, finished-session minutes (by start day) and logged activity seconds.
  */
 export function weeklyQueries(db: DB, days: Day[]) {

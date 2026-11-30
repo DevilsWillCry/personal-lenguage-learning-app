@@ -13,6 +13,8 @@ export default defineConfig(async () => {
       cloudflareTest({
         wrangler: { configPath: "./wrangler.jsonc" },
         miniflare: {
+          // R2 is commented out in wrangler.jsonc (needs a card on the account); tests always get a bucket.
+          r2Buckets: ["BACKUPS"],
           bindings: {
             TEST_MIGRATIONS: migrations,
             PBKDF2_ITERATIONS: String(TEST_ITERATIONS),

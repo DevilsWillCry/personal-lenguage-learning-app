@@ -16,3 +16,4 @@ export * from "./schemas/assessment";
 export * from "./schemas/reading";
 export * from "./schemas/grammar";
 export * from "./schemas/dashboard";
+export * from "./schemas/progress";
