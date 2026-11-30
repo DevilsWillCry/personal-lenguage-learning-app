@@ -162,10 +162,74 @@ describe("assessment flow", () => {
     expect(await count("SELECT COUNT(*) AS n FROM skill_estimate_history")).toBe(3);
   });
 
-  it("never sends answers or real/pseudo flags to the client", async () => {
+  it("never sends answers or real/pseudo flags to the client, in payloads or item ids", async () => {
     const id = await start();
-    const text = await (await call(`/api/assessments/${id}/next`)).text();
-    expect(text).not.toMatch(/accepted|"real"|pseudo|errorTag/);
+    const seen = new Set<string>();
+    for (let guard = 0; guard < 20; guard++) {
+      const text = await (await call(`/api/assessments/${id}/next`)).text();
+      expect(text).not.toMatch(/accepted|"real"|pseudo|errorTag/);
+      const block = JSON.parse(text) as AssessmentBlock;
+      if (block.step === "done") break;
+      seen.add(block.step);
+      const items: { id: string }[] = block.step === "reading" ? block.questions : block.items;
+      const answers: { itemId: string; response: boolean | string }[] = [];
+      for (const it of items) {
+        const data = await itemData(it.id);
+        const accepted = (data.accepted as string[] | undefined) ?? [];
+        // Reading options necessarily contain the answer, and grammar choice hints such as "(since / for)" list it
+        // among the alternatives on purpose; everything else must not contain it, and no id may.
+        const payload = block.step === "reading" ? "" : JSON.stringify(it).replace(/\([^()]*\/[^()]*\)/g, "");
+        for (const a of accepted) {
+          const word = new RegExp(`(^|[^a-z])${a.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z])`);
+          const leaks = word.test(payload.toLowerCase()) || it.id.toLowerCase().includes(a.toLowerCase());
+          expect({ id: it.id, answer: a, leaks }).toEqual({ id: it.id, answer: a, leaks: false });
+        }
+        answers.push({ itemId: it.id, response: typeof data.real === "boolean" ? data.real : accepted[0]! });
+      }
+      expect((await post(`/api/assessments/${id}/answers`, { answers })).status).toBe(200);
+    }
+    expect([...seen]).toEqual(["vocab_yesno", "vocab_recall", "grammar", "reading"]);
+  });
+});
+
+describe("assessment grading", () => {
+  async function grammarId(promptFragment: string): Promise<string> {
+    const row = await env.DB.prepare("SELECT id FROM assessment_items WHERE kind = 'grammar' AND data LIKE ?")
+      .bind(`%${promptFragment}%`).first<{ id: string }>();
+    return row!.id;
+  }
+  async function graded(response: string, promptFragment: string): Promise<boolean> {
+    const id = await start();
+    const itemId = await grammarId(promptFragment);
+    expect((await post(`/api/assessments/${id}/answers`, { answers: [{ itemId, response }] })).status).toBe(200);
+    const row = await env.DB.prepare("SELECT correct FROM assessment_answers WHERE assessment_id = ? AND item_id = ?")
+      .bind(id, itemId).first<{ correct: number }>();
+    return row!.correct === 1;
+  }
+
+  it("grammar needs the exact form: no typo tolerance on inflections", async () => {
+    expect(await graded("had finishes", "(finish)")).toBe(false);
+    expect(await graded("to have escapes", "(escape)")).toBe(false);
+    expect(await graded("to have escaped", "(escape)")).toBe(true);
+  });
+
+  it("accepts contracted auxiliaries typed after the subject", async () => {
+    expect(await graded("'ve lived", "(live) in Valencia")).toBe(true);
+    expect(await graded("’ve been living", "(live) in Valencia")).toBe(true);
+    expect(await graded("'d known", "(know) about the problem")).toBe(true);
+    expect(await graded("'d stop", "(stop) interrupting")).toBe(true);
+  });
+
+  it("accepts the past simple in reported speech", async () => {
+    expect(await graded("finished", "(finish)")).toBe(true);
+  });
+
+  it("keeps typo tolerance for vocabulary recall", async () => {
+    const id = await start();
+    const row = await env.DB.prepare("SELECT id FROM assessment_items WHERE kind = 'recall' AND data LIKE '%\"birthday\"%'").first<{ id: string }>();
+    await post(`/api/assessments/${id}/answers`, { answers: [{ itemId: row!.id, response: "birthdy" }] });
+    const ans = await env.DB.prepare("SELECT correct FROM assessment_answers WHERE assessment_id = ?").bind(id).first<{ correct: number }>();
+    expect(ans!.correct).toBe(1);
   });
 });
 
@@ -212,12 +276,12 @@ describe("assessment bank seed", () => {
     expect(n).toBe(5 * 16 + 5 * 4 + 24 + 3 + 15);
     for (const s of buildSeedStatements(bankFiles)) await env.DB.prepare(s).run();
     expect(await count("SELECT COUNT(*) AS n FROM assessment_items")).toBe(n);
-    const renamed = edit(GRAMMAR, (j) => {
-      (j.items as { id: string }[])[0]!.id = "a2-renamed";
+    const fewer = edit(VOCAB, (j) => {
+      (j.bands as { recall: unknown[] }[])[0]!.recall.pop();
     });
-    for (const s of buildSeedStatements(renamed)) await env.DB.prepare(s).run();
-    expect(await count("SELECT COUNT(*) AS n FROM assessment_items WHERE id = 'grammar:a2-past-simple'")).toBe(0);
-    expect(await count("SELECT COUNT(*) AS n FROM assessment_items")).toBe(n);
+    for (const s of buildSeedStatements(fewer)) await env.DB.prepare(s).run();
+    expect(await count("SELECT COUNT(*) AS n FROM assessment_items WHERE id = 'vocab:recall:1000:3'")).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM assessment_items")).toBe(n - 1);
   });
 
   it("rejects a level without 6 grammar items, naming the file", () => {

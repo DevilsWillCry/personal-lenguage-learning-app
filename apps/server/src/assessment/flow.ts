@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import {
-  ERROR_TAGS, gradeTypedAnswer, type AssessmentBlock, type AssessmentResults, type CefrLevel, type ErrorTag,
+  ERROR_TAGS, gradeTypedAnswer, normalizeAnswer, type AssessmentBlock, type AssessmentResults, type CefrLevel, type ErrorTag,
 } from "@lla/shared";
 import type { DB } from "../db/client";
 import { assessmentAnswers, assessmentItems } from "../db/schema";
@@ -42,6 +42,11 @@ export function gradeAnswer(item: BankItem | undefined, response: boolean | stri
   if (item.kind === "reading_text") throw new InvalidAnswerError(`Item ${item.id} is not a question`);
   if (typeof response !== "string") throw new InvalidAnswerError(`Item ${item.id} needs a text answer`);
   const accepted = (item.data as RecallData | GrammarData | QuestionData).accepted;
+  // Grammar tests the exact form ("had finishes" is wrong), so no typo tolerance; recall keeps it.
+  if (item.kind === "grammar") {
+    const given = normalizeAnswer(response);
+    return { response, correct: given !== "" && accepted.some((a) => normalizeAnswer(a) === given) };
+  }
   return { response, correct: gradeTypedAnswer(accepted, response).correct };
 }
 

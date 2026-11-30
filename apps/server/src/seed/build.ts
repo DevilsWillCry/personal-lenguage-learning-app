@@ -126,6 +126,11 @@ function stableHash(s: string): number {
   return h;
 }
 
+/**
+ * Row ids are served to the client, so they must not reveal answers: recall, grammar and reading ids are
+ * positional (band/level + index), never derived from answers or content slugs. Yes/no ids carry only the
+ * word, which is shown anyway (never whether it is real).
+ */
 function assessmentRows(path: string, section: AssessmentSection, json: unknown): AssessmentRow[] {
   if (section === "vocab") {
     const v = validate(path, VocabBankFile, json);
@@ -134,26 +139,34 @@ function assessmentRows(path: string, section: AssessmentSection, json: unknown)
         id: `vocab:yn:${b.size}:${word}`, kind: "yesno", band: b.size, position: stableHash(word), data: { word, real },
       })),
       ...b.recall.map((r, i) => ({
-        id: `vocab:recall:${b.size}:${r.accepted[0]}`, kind: "recall", band: b.size, position: bi * 100 + i,
+        id: `vocab:recall:${b.size}:${i}`, kind: "recall", band: b.size, position: bi * 100 + i,
         data: { definitionEn: r.definitionEn, accepted: r.accepted },
       })),
     ]);
   }
   if (section === "grammar") {
     const g = validate(path, GrammarBankFile, json);
-    return g.items.map((it, i) => ({
-      id: `grammar:${it.id}`, kind: "grammar", cefr: it.cefr, position: i,
-      data: { prompt: it.prompt, accepted: it.accepted, errorTag: it.errorTag },
-    }));
+    const perLevel = new Map<string, number>();
+    return g.items.map((it, i) => {
+      const n = perLevel.get(it.cefr) ?? 0;
+      perLevel.set(it.cefr, n + 1);
+      return {
+        id: `grammar:${it.cefr.toLowerCase()}:${n}`, kind: "grammar", cefr: it.cefr, position: i,
+        data: { prompt: it.prompt, accepted: it.accepted, errorTag: it.errorTag },
+      };
+    });
   }
   const rd = validate(path, ReadingBankFile, json);
-  return rd.texts.flatMap((t, ti) => [
-    { id: `reading:${t.id}`, kind: "reading_text", cefr: t.cefr, position: ti * 10, data: { title: t.title, body: t.body } },
-    ...t.questions.map((q, qi) => ({
-      id: `reading:${t.id}:${q.id}`, kind: "reading_question", cefr: t.cefr, position: ti * 10 + qi + 1,
-      data: { textId: `reading:${t.id}`, prompt: q.prompt, options: q.options, accepted: q.accepted },
-    })),
-  ]);
+  return rd.texts.flatMap((t, ti) => {
+    const textId = `reading:${t.cefr.toLowerCase()}`;
+    return [
+      { id: textId, kind: "reading_text", cefr: t.cefr, position: ti * 10, data: { title: t.title, body: t.body } },
+      ...t.questions.map((q, qi) => ({
+        id: `${textId}:${qi}`, kind: "reading_question", cefr: t.cefr, position: ti * 10 + qi + 1,
+        data: { textId, prompt: q.prompt, options: q.options, accepted: q.accepted },
+      })),
+    ];
+  });
 }
 
 /**

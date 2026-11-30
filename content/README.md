@@ -48,14 +48,15 @@ that are no longer in the file are deleted (answers only keep the item id, so no
   first recall answer should come from that band's rank range in `frequency/top.txt` (the 5k band = ranks 3001–5000);
   pseudo-words must be pronounceable non-words that are not in `top.txt` (a test checks both). The recall cue shows the
   first letter, so every accepted answer of an item must share it.
-  Row ids: `vocab:yn:<size>:<word>` (`data = { word, real }`) and `vocab:recall:<size>:<accepted[0]>`.
+  Row ids: `vocab:yn:<size>:<word>` (`data = { word, real }`) and `vocab:recall:<size>:<index>`.
+  Ids are sent to the client, so they are positional and never contain an answer.
 - `grammar.json`: `{ items: [{ id, cefr: A2|B1|B2|C1, prompt, accepted[], errorTag }] }`, exactly 6 per level. `prompt`
   contains a `___` gap; `accepted` lists every valid variant (graded like typed answers: case, punctuation and
-  contractions are normalised); `errorTag` must exist in `ERROR_TAGS` (misses become `error_events` with source
-  `assessment`). Row id `grammar:<id>`, presented in file order within a level.
+  contractions are normalised, but no typo tolerance: list contracted forms typed after the subject, e.g. `'ve lived`, `'d known`); `errorTag` must exist in `ERROR_TAGS` (misses become `error_events` with source
+  `assessment`). Row id `grammar:<level>:<index within level>` (the `id` is only for validation), presented in file order.
 - `reading.json`: `{ texts: [{ id, cefr: B1|B2|C1, title, body, questions: [{ id, prompt, options[], accepted[] }] }] }`,
   one text per level, 4–5 multiple-choice questions each; `accepted` must be among `options`.
-  Row ids `reading:<id>` (the text) and `reading:<id>:<questionId>`.
+  Row ids `reading:<level>` (the text) and `reading:<level>:<question index>`.
 
 ## `frequency/top.txt`
 One word per line, most frequent first (`#` comments allowed). Used for reading difficulty.
