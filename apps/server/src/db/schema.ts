@@ -59,6 +59,33 @@ export const assessments = sqliteTable("assessments", {
   createdAt: createdAt(),
 });
 
+/** Placement test bank, loaded by the seed from content/assessment/ (content table). */
+export const assessmentItems = sqliteTable("assessment_items", {
+  /** Stable id from content, e.g. `vocab:yn:2000:garden`, `grammar:b1-for`, `reading:b2-remote-work:q1`. */
+  id: text("id").primaryKey(),
+  section: text("section", { enum: ["vocab", "grammar", "reading"] }).notNull(),
+  kind: text("kind", { enum: ["yesno", "recall", "grammar", "reading_text", "reading_question"] }).notNull(),
+  /** Frequency band (vocab only). */
+  band: integer("band"),
+  cefr: text("cefr", { enum: CEFR_LEVELS }),
+  /** Presentation order inside its block. */
+  position: integer("position").notNull().default(0),
+  /** Item content and its answers; never sent to the client as-is. */
+  data: text("data", { mode: "json" }).notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("assessment_items_section_idx").on(t.section, t.position)]);
+
+/** One answer per (assessment, item); re-answering replaces it until the assessment is finished. */
+export const assessmentAnswers = sqliteTable("assessment_answers", {
+  id: id(),
+  assessmentId: text("assessment_id").notNull().references(() => assessments.id, { onDelete: "cascade" }),
+  /** No FK: bank rows can be replaced by a re-seed; scoring skips answers whose item is gone. */
+  itemId: text("item_id").notNull(),
+  response: text("response").notNull(),
+  correct: bool("correct").notNull(),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("assessment_answers_uq").on(t.assessmentId, t.itemId)]);
+
 export const studySessions = sqliteTable("study_sessions", {
   id: id(),
   startedAt: ts("started_at").notNull(),

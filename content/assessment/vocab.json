@@ -1,0 +1,59 @@
+{
+  "bands": [
+    {
+      "size": 1000,
+      "real": ["water", "table", "paper", "street", "lunch", "history", "careful", "strange", "truth", "future", "church", "earth"],
+      "pseudo": ["brell", "trosh", "fandle", "mibble"],
+      "recall": [
+        { "definitionEn": "The brother of your mother or father.", "accepted": ["uncle"] },
+        { "definitionEn": "The day each year when you celebrate the day you were born.", "accepted": ["birthday"] },
+        { "definitionEn": "To make musical sounds with your voice.", "accepted": ["sing"] },
+        { "definitionEn": "To make sounds with your voice because something is funny.", "accepted": ["laugh"] }
+      ]
+    },
+    {
+      "size": 2000,
+      "real": ["remind", "funeral", "willing", "tongue", "garden", "innocent", "weapon", "competition", "release", "duty", "path", "signal"],
+      "pseudo": ["sprane", "dorcle", "wurgen", "stemble"],
+      "recall": [
+        { "definitionEn": "A place where planes take off and land.", "accepted": ["airport"] },
+        { "definitionEn": "A small piece of paper that shows you have paid to travel or to enter a place.", "accepted": ["ticket"] },
+        { "definitionEn": "A journey in a plane.", "accepted": ["flight"] },
+        { "definitionEn": "Recently made, picked or produced; not old.", "accepted": ["fresh"] }
+      ]
+    },
+    {
+      "size": 3000,
+      "real": ["disappear", "appointment", "council", "clever", "insist", "describe", "expert", "courage", "behave", "curious", "failure", "tunnel"],
+      "pseudo": ["cralder", "bratchet", "snorvel", "plintle"],
+      "recall": [
+        { "definitionEn": "A set of steps inside a building that you use to go from one floor to another.", "accepted": ["stairs", "staircase"] },
+        { "definitionEn": "A building or room where you can read or borrow books.", "accepted": ["library"] },
+        { "definitionEn": "The liquid that comes from fruit or vegetables.", "accepted": ["juice"] },
+        { "definitionEn": "An object wrapped in paper or in a box, sent by post.", "accepted": ["package", "parcel"] }
+      ]
+    },
+    {
+      "size": 5000,
+      "real": ["storage", "scratch", "relieved", "proceed", "worship", "servant", "sorrow", "cattle", "motive", "appetite", "rotten", "vulnerable"],
+      "pseudo": ["mensible", "plaudate", "spaunch", "purrage"],
+      "recall": [
+        { "definitionEn": "A person who writes poems.", "accepted": ["poet"] },
+        { "definitionEn": "A very large animal that lives in the sea and breathes air.", "accepted": ["whale"] },
+        { "definitionEn": "Clothes you wear to look like someone else, for example in a play or at a party.", "accepted": ["costume"] },
+        { "definitionEn": "The ability to make good decisions based on knowledge and experience.", "accepted": ["wisdom"] }
+      ]
+    },
+    {
+      "size": 8000,
+      "real": ["verdict", "sticky", "pursue", "clerk", "premises", "legacy", "fugitive", "shovel", "sufficient", "lure", "waist", "glue"],
+      "pseudo": ["kermshaw", "alberation", "destription", "quorrish"],
+      "recall": [
+        { "definitionEn": "The part of your face above your eyes and below your hair.", "accepted": ["forehead"] },
+        { "definitionEn": "A piece of clothing for your hand, with a separate part for each finger.", "accepted": ["glove"] },
+        { "definitionEn": "A platform on the outside of a building, above the ground, where you can stand or sit.", "accepted": ["balcony"] },
+        { "definitionEn": "A child whose parents are dead.", "accepted": ["orphan"] }
+      ]
+    }
+  ]
+}

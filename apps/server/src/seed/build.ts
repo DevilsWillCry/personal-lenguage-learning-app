@@ -1,7 +1,8 @@
 import { parse as parseYaml } from "yaml";
 import type { ZodType } from "zod";
 import {
-  ComparisonFile, GrammarFrontmatter, ReadingFrontmatter, difficultyOf, lemmaKey, tokenize,
+  ComparisonFile, GrammarBankFile, GrammarFrontmatter, ReadingBankFile, ReadingFrontmatter, VocabBankFile, difficultyOf,
+  lemmaKey, tokenize,
 } from "@lla/shared";
 
 export type ContentFile = { path: string; content: string };
@@ -10,6 +11,7 @@ const GRAMMAR_RE = /(?:^|\/)grammar\/([^/]+)\.md$/;
 const COMPARISON_RE = /(?:^|\/)comparisons\/([^/]+)\.json$/;
 const READING_RE = /(?:^|\/)readings\/([^/]+)\.md$/;
 const FREQUENCY_RE = /(?:^|\/)frequency\/top\.txt$/;
+const ASSESSMENT_RE = /(?:^|\/)assessment\/(vocab|grammar|reading)\.json$/;
 
 const SECTIONS = ["Explanation", "Structure", "Contrasts", "Situations", "Free production"] as const;
 
@@ -62,6 +64,14 @@ function parseSections(path: string, body: string): Record<(typeof SECTIONS)[num
   return out;
 }
 
+function parseJson(path: string, content: string): unknown {
+  try {
+    return JSON.parse(content);
+  } catch (e) {
+    throw new ContentError(path, `invalid JSON: ${(e as Error).message}`);
+  }
+}
+
 /** Escapes a value as an SQL literal (single quotes doubled). */
 export function sqlValue(v: string | number | boolean | null | object): string {
   if (v === null) return "NULL";
@@ -106,10 +116,64 @@ const AUTO_FIELDS = (c: GrammarFrontmatter["exercises"][number]) => ({
   ...(c.errorTag !== undefined ? { errorTag: c.errorTag } : {}),
 });
 
+type AssessmentSection = "vocab" | "grammar" | "reading";
+type AssessmentRow = { id: string; kind: string; band?: number; cefr?: string; position: number; data: object };
+
+/** FNV-1a: a stable, content-derived order so real and pseudo-words are mixed the same way on every seed. */
+function stableHash(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
+  return h;
+}
+
+function assessmentRows(path: string, section: AssessmentSection, json: unknown): AssessmentRow[] {
+  if (section === "vocab") {
+    const v = validate(path, VocabBankFile, json);
+    return v.bands.flatMap((b, bi) => [
+      ...[...b.real.map((w) => [w, true] as const), ...b.pseudo.map((w) => [w, false] as const)].map(([word, real]) => ({
+        id: `vocab:yn:${b.size}:${word}`, kind: "yesno", band: b.size, position: stableHash(word), data: { word, real },
+      })),
+      ...b.recall.map((r, i) => ({
+        id: `vocab:recall:${b.size}:${r.accepted[0]}`, kind: "recall", band: b.size, position: bi * 100 + i,
+        data: { definitionEn: r.definitionEn, accepted: r.accepted },
+      })),
+    ]);
+  }
+  if (section === "grammar") {
+    const g = validate(path, GrammarBankFile, json);
+    return g.items.map((it, i) => ({
+      id: `grammar:${it.id}`, kind: "grammar", cefr: it.cefr, position: i,
+      data: { prompt: it.prompt, accepted: it.accepted, errorTag: it.errorTag },
+    }));
+  }
+  const rd = validate(path, ReadingBankFile, json);
+  return rd.texts.flatMap((t, ti) => [
+    { id: `reading:${t.id}`, kind: "reading_text", cefr: t.cefr, position: ti * 10, data: { title: t.title, body: t.body } },
+    ...t.questions.map((q, qi) => ({
+      id: `reading:${t.id}:${q.id}`, kind: "reading_question", cefr: t.cefr, position: ti * 10 + qi + 1,
+      data: { textId: `reading:${t.id}`, prompt: q.prompt, options: q.options, accepted: q.accepted },
+    })),
+  ]);
+}
+
+/**
+ * The bank is a content table with no dependents (answers keep only the item id), so each section is
+ * upserted and rows that left the file are deleted.
+ */
+function assessmentStatements(path: string, section: AssessmentSection, json: unknown): string[] {
+  const rows = assessmentRows(path, section, json);
+  return [
+    ...rows.map((r) => upsert("assessment_items", {
+      id: r.id, section, kind: r.kind, band: r.band ?? null, cefr: r.cefr ?? null, position: r.position, data: r.data,
+    }, "id")),
+    `DELETE FROM assessment_items WHERE section = ${sqlValue(section)} AND id NOT IN (${rows.map((r) => sqlValue(r.id)).join(", ")})`,
+  ];
+}
+
 /**
  * Validates every content file and returns one SQL statement per entry (each a single call to
  * D1 `prepare().run()`). Throws an Error whose message starts with the offending file path.
- * Only content tables are touched: topics, examples, mistakes, comparisons, exercises, readings.
+ * Only content tables are touched: topics, examples, mistakes, comparisons, exercises, readings, assessment_items.
  */
 export function buildSeedStatements(files: ContentFile[]): string[] {
   const sorted = [...files].sort((a, b) => a.path.localeCompare(b.path));
@@ -168,16 +232,16 @@ export function buildSeedStatements(files: ContentFile[]): string[] {
     }
 
     if (COMPARISON_RE.test(f.path)) {
-      let json: unknown;
-      try {
-        json = JSON.parse(f.content);
-      } catch (e) {
-        throw new ContentError(f.path, `invalid JSON: ${(e as Error).message}`);
-      }
-      const c = validate(f.path, ComparisonFile, json);
+      const c = validate(f.path, ComparisonFile, parseJson(f.path, f.content));
       const name = COMPARISON_RE.exec(f.path)![1];
       if (c.slug !== name) throw new ContentError(f.path, `slug "${c.slug}" does not match file name "${name}"`);
       comparisons.push({ path: f.path, data: c });
+      continue;
+    }
+
+    const a = ASSESSMENT_RE.exec(f.path);
+    if (a) {
+      stmts.push(...assessmentStatements(f.path, a[1] as AssessmentSection, parseJson(f.path, f.content)));
       continue;
     }
 

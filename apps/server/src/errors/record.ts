@@ -13,8 +13,9 @@ export type ErrorInput = {
   correction?: string;
 };
 
-export async function recordError(db: DB, e: ErrorInput): Promise<void> {
-  await db.insert(errorEvents).values({
+/** Unexecuted insert, so callers can put it in a `db.batch` with their other writes. */
+export function errorEventInsert(db: DB, e: ErrorInput) {
+  return db.insert(errorEvents).values({
     skill: e.skill,
     errorTag: e.errorTag,
     targetType: e.targetType ?? null,
@@ -24,4 +25,8 @@ export async function recordError(db: DB, e: ErrorInput): Promise<void> {
     snippet: e.snippet,
     correction: e.correction ?? null,
   });
+}
+
+export async function recordError(db: DB, e: ErrorInput): Promise<void> {
+  await errorEventInsert(db, e);
 }

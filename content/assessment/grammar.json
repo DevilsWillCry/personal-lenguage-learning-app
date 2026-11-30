@@ -1,0 +1,31 @@
+{
+  "items": [
+    { "id": "a2-past-simple", "cefr": "A2", "prompt": "Yesterday I ___ (go) to the cinema with my sister.", "accepted": ["went"], "errorTag": "grammar.verb_tenses.tense_choice" },
+    { "id": "a2-there-is", "cefr": "A2", "prompt": "Look! ___ a bird on the roof. (there is / it is)", "accepted": ["there is", "there's"], "errorTag": "grammar.pronouns.there_is_vs_it_is" },
+    { "id": "a2-negative", "cefr": "A2", "prompt": "My sister ___ (not / like) coffee.", "accepted": ["doesn't like", "does not like"], "errorTag": "grammar.verb_tenses.tense_choice" },
+    { "id": "a2-question", "cefr": "A2", "prompt": "___ you watch the football match last night? (one word)", "accepted": ["did"], "errorTag": "grammar.questions.question_formation" },
+    { "id": "a2-comparative", "cefr": "A2", "prompt": "My brother is ___ (tall) than me.", "accepted": ["taller"], "errorTag": "grammar.adjectives.adjective_form" },
+    { "id": "a2-good-at", "cefr": "A2", "prompt": "I'm very good ___ maths. (one word)", "accepted": ["at"], "errorTag": "grammar.prepositions.wrong_preposition" },
+
+    { "id": "b1-present-perfect", "cefr": "B1", "prompt": "I ___ (live) in Valencia since 2015, and I still love it.", "accepted": ["have lived", "have been living"], "errorTag": "grammar.verb_tenses.present_perfect_vs_past" },
+    { "id": "b1-first-conditional", "cefr": "B1", "prompt": "If it ___ (rain) tomorrow, we will stay at home.", "accepted": ["rains"], "errorTag": "grammar.conditionals.conditional_form" },
+    { "id": "b1-used-to", "cefr": "B1", "prompt": "I ___ (use) to live in London, but now I live in Madrid.", "accepted": ["used"], "errorTag": "grammar.verb_tenses.used_to_vs_would" },
+    { "id": "b1-passive-past", "cefr": "B1", "prompt": "This bridge ___ (build) in 1890.", "accepted": ["was built"], "errorTag": "grammar.passive_voice.passive_form" },
+    { "id": "b1-tell", "cefr": "B1", "prompt": "He ___ (say / tell) me that he was busy.", "accepted": ["told"], "errorTag": "grammar.reported_speech.say_vs_tell" },
+    { "id": "b1-for", "cefr": "B1", "prompt": "We have known each other ___ ten years. (since / for)", "accepted": ["for"], "errorTag": "grammar.verb_tenses.since_vs_for" },
+
+    { "id": "b2-third-conditional", "cefr": "B2", "prompt": "If I ___ (know) about the problem, I would have fixed it.", "accepted": ["had known"], "errorTag": "grammar.conditionals.conditional_form" },
+    { "id": "b2-backshift", "cefr": "B2", "prompt": "She said that she ___ (finish) the report the day before.", "accepted": ["had finished"], "errorTag": "grammar.reported_speech.backshift" },
+    { "id": "b2-looking-forward", "cefr": "B2", "prompt": "I'm looking forward to ___ (meet) you.", "accepted": ["meeting"], "errorTag": "grammar.sentence_structure.verb_pattern" },
+    { "id": "b2-past-perfect", "cefr": "B2", "prompt": "By the time we arrived, the film ___ (already / start).", "accepted": ["had already started", "had started already"], "errorTag": "grammar.verb_tenses.tense_choice" },
+    { "id": "b2-passive-modal", "cefr": "B2", "prompt": "The report must ___ (send) before Friday.", "accepted": ["be sent"], "errorTag": "grammar.passive_voice.passive_form" },
+    { "id": "b2-despite", "cefr": "B2", "prompt": "___ the bad weather, the match went ahead. (although / despite / however)", "accepted": ["despite"], "errorTag": "grammar.connectors.connector_choice" },
+
+    { "id": "c1-not-only", "cefr": "C1", "prompt": "Not only ___ (she / finish) the project on time, but she also stayed under budget.", "accepted": ["did she finish"], "errorTag": "grammar.sentence_structure.word_order" },
+    { "id": "c1-inverted-conditional", "cefr": "C1", "prompt": "___ I known about the meeting, I would have attended it. (one word)", "accepted": ["had"], "errorTag": "grammar.conditionals.conditional_form" },
+    { "id": "c1-high-time", "cefr": "C1", "prompt": "It's high time we ___ (leave). The last train goes in ten minutes.", "accepted": ["left", "were leaving"], "errorTag": "grammar.verb_tenses.tense_choice" },
+    { "id": "c1-passive-infinitive", "cefr": "C1", "prompt": "The suspect is believed ___ (escape) through a window last night.", "accepted": ["to have escaped"], "errorTag": "grammar.passive_voice.passive_form" },
+    { "id": "c1-hardly", "cefr": "C1", "prompt": "Hardly ___ (we / sit) down when the phone rang.", "accepted": ["had we sat"], "errorTag": "grammar.sentence_structure.word_order" },
+    { "id": "c1-wish-would", "cefr": "C1", "prompt": "I wish you ___ (stop) interrupting me when I'm speaking.", "accepted": ["would stop"], "errorTag": "grammar.modal_verbs.modal_form" }
+  ]
+}

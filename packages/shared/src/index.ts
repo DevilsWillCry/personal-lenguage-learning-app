@@ -12,3 +12,4 @@ export * from "./text/index";
 export * from "./schemas/vocab";
 export * from "./schemas/review";
 export * from "./schemas/content";
+export * from "./schemas/assessment";

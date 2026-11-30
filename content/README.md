@@ -3,7 +3,7 @@
 Validated by `packages/shared/src/schemas/content.ts` and compiled to SQL by `pnpm build-seed`
 (`pnpm seed` loads it into local D1, `pnpm seed:remote` into the remote one). Re-running is safe:
 every row has a stable id derived from its slug and is UPSERTed. The pipeline only writes content
-tables and never touches user tables (attempts, review logs, SRS cards, vocabulary, error events).
+tables and never touches user tables (attempts, review logs, SRS cards, vocabulary, error events, assessments and their answers).
 A file that fails validation aborts the build with its path in the message.
 
 ## `grammar/<slug>.md`
@@ -39,8 +39,23 @@ body = the text. `word_count` and `difficulty` (via `difficultyOf` and `frequenc
 Questions `{ id, type: comprehension_q | main_idea, prompt, options?, accepted[], explanation? }` become `exercises` rows with
 `target_type = 'reading'` (`main_idea` is stored as type `comprehension_q` with `prompt.kind = "main_idea"`; `openQuestion` as `open_q`, id `...:open`).
 
-## `assessment/`
-`vocab.json`, `grammar.json`, `reading.json`: format defined in Task 10; ignored by the seed until then.
+## `assessment/` (placement test bank, spec §7.4)
+Loaded into the `assessment_items` content table. Each file is one section: its rows are upserted and rows
+that are no longer in the file are deleted (answers only keep the item id, so nothing cascades).
+
+- `vocab.json`: `{ bands: [{ size, real[12], pseudo[4], recall: [{ definitionEn, accepted[] }] }] }`, exactly one band per
+  size 1000/2000/3000/5000/8000. Words are lowercase letters only and unique across the yes/no lists. Real words and the
+  first recall answer should come from that band's rank range in `frequency/top.txt` (the 5k band = ranks 3001–5000);
+  pseudo-words must be pronounceable non-words that are not in `top.txt` (a test checks both). The recall cue shows the
+  first letter, so every accepted answer of an item must share it.
+  Row ids: `vocab:yn:<size>:<word>` (`data = { word, real }`) and `vocab:recall:<size>:<accepted[0]>`.
+- `grammar.json`: `{ items: [{ id, cefr: A2|B1|B2|C1, prompt, accepted[], errorTag }] }`, exactly 6 per level. `prompt`
+  contains a `___` gap; `accepted` lists every valid variant (graded like typed answers: case, punctuation and
+  contractions are normalised); `errorTag` must exist in `ERROR_TAGS` (misses become `error_events` with source
+  `assessment`). Row id `grammar:<id>`, presented in file order within a level.
+- `reading.json`: `{ texts: [{ id, cefr: B1|B2|C1, title, body, questions: [{ id, prompt, options[], accepted[] }] }] }`,
+  one text per level, 4–5 multiple-choice questions each; `accepted` must be among `options`.
+  Row ids `reading:<id>` (the text) and `reading:<id>:<questionId>`.
 
 ## `frequency/top.txt`
 One word per line, most frequent first (`#` comments allowed). Used for reading difficulty.

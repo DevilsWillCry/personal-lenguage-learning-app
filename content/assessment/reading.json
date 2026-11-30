@@ -1,0 +1,43 @@
+{
+  "texts": [
+    {
+      "id": "b1-new-job",
+      "cefr": "B1",
+      "title": "My first week as a developer",
+      "body": "Last Monday I started my first job as a software developer at a small company in Bilbao. I was nervous because I didn't know anyone, but my team was very friendly. On the first day, my manager, Laura, gave me a laptop and explained how the team works. Every morning at half past nine we have a short meeting. Each person says what they did the day before and what they are going to do that day.\n\nI spent most of the week reading code and fixing small bugs. On Wednesday I made a mistake and broke a test, but a colleague called Pedro helped me find the problem in a few minutes. He told me that everybody breaks things at the beginning. On Friday afternoon the whole team went out for dinner. I was tired after the week, but I think I chose the right job.",
+      "questions": [
+        { "id": "q1", "prompt": "Why was the writer nervous on the first day?", "options": ["The office was in another city.", "The writer did not know anyone.", "The manager was not friendly.", "The writer had no laptop."], "accepted": ["The writer did not know anyone."] },
+        { "id": "q2", "prompt": "What happens at the daily meeting?", "options": ["The manager gives everyone new laptops.", "People explain what they did and what they will do.", "The team fixes bugs together.", "People choose where to have dinner."], "accepted": ["People explain what they did and what they will do."] },
+        { "id": "q3", "prompt": "What did Pedro do on Wednesday?", "options": ["He broke a test.", "He helped the writer find a problem.", "He gave the writer a laptop.", "He organised the dinner."], "accepted": ["He helped the writer find a problem."] },
+        { "id": "q4", "prompt": "How does the writer feel about the job at the end of the week?", "options": ["They want to look for another job.", "They think it was the right choice.", "They are angry with the team.", "They are not sure they can do it."], "accepted": ["They think it was the right choice."] },
+        { "id": "q5", "prompt": "When did the team go out for dinner?", "options": ["On Monday evening", "On Wednesday", "On Friday afternoon", "On Saturday"], "accepted": ["On Friday afternoon"] }
+      ]
+    },
+    {
+      "id": "b2-remote-work",
+      "cefr": "B2",
+      "title": "The hidden cost of working from home",
+      "body": "When offices closed in 2020, many companies discovered that their employees could work from home without a drop in productivity. Some firms have since given up their offices altogether, arguing that the savings on rent can be spent on better salaries or equipment. However, a growing number of managers are starting to question whether remote work is as efficient as it first appeared.\n\nThe main concern is not the work people do on their own, but the work that happens between people. In an office, a junior employee can overhear how a senior colleague handles a difficult client, or ask a quick question without booking a video call. These small, unplanned moments are hard to measure, so they rarely appear in productivity figures. Yet researchers have found that newer employees who work entirely from home receive noticeably less feedback than those who sit near their teammates.\n\nThis does not mean that everyone should return to the office five days a week. Most experts recommend a mixed approach, with days in the office planned around activities that benefit from being together, such as training and planning, and quiet days at home for focused work.",
+      "questions": [
+        { "id": "q1", "prompt": "According to the text, what did companies discover in 2020?", "options": ["Productivity fell sharply at home.", "Employees could work from home without being less productive.", "Offices were too expensive to close.", "Most employees wanted to return to the office."], "accepted": ["Employees could work from home without being less productive."] },
+        { "id": "q2", "prompt": "What is the main concern about remote work?", "options": ["People work fewer hours at home.", "Equipment at home is worse.", "Informal learning between colleagues is lost.", "Video calls are too expensive."], "accepted": ["Informal learning between colleagues is lost."] },
+        { "id": "q3", "prompt": "Why do the 'small, unplanned moments' rarely appear in productivity figures?", "options": ["Managers prefer to ignore them.", "They are difficult to measure.", "They only happen at home.", "Researchers have not studied them."], "accepted": ["They are difficult to measure."] },
+        { "id": "q4", "prompt": "What did researchers find about newer employees who work only from home?", "options": ["They get less feedback.", "They are more productive.", "They ask more questions.", "They earn higher salaries."], "accepted": ["They get less feedback."] },
+        { "id": "q5", "prompt": "What do most experts recommend?", "options": ["Returning to the office every day", "Working from home every day", "Planned office days for shared activities and home days for focused work", "Closing offices to pay better salaries"], "accepted": ["Planned office days for shared activities and home days for focused work"] }
+      ]
+    },
+    {
+      "id": "c1-technical-debt",
+      "cefr": "C1",
+      "title": "Why technical debt is not always a mistake",
+      "body": "The term 'technical debt' was coined to describe the future cost of choosing a quick solution over a better one. Like financial debt, it accrues interest: every shortcut makes subsequent changes slightly harder, until a team finds that most of its time is spent working around old decisions rather than building anything new. Unsurprisingly, the phrase is usually uttered with a hint of reproach, as if the debt were evidence of carelessness.\n\nYet the original metaphor was more nuanced than its popular use suggests. Borrowing, after all, is not inherently reckless; a start-up that ships an imperfect product in order to test whether anyone wants it may be acting entirely rationally. Had it spent a year polishing the code, it might have run out of money before learning that its idea was flawed. What distinguishes prudent debt from the reckless kind is not whether shortcuts were taken, but whether they were taken deliberately, with a realistic plan for repaying them.\n\nThe real danger, then, lies in debt that nobody acknowledges. Teams that never record their compromises tend to forget them, and the interest quietly compounds until even minor changes become risky.",
+      "questions": [
+        { "id": "q1", "prompt": "In the text, what does the 'interest' on technical debt refer to?", "options": ["The money a company pays to developers", "The growing difficulty of making later changes", "The attention developers pay to old code", "The profit a quick solution brings"], "accepted": ["The growing difficulty of making later changes"] },
+        { "id": "q2", "prompt": "How is the phrase 'technical debt' usually used, according to the writer?", "options": ["As neutral technical vocabulary", "As praise for fast teams", "As a criticism suggesting carelessness", "As a joke among developers"], "accepted": ["As a criticism suggesting carelessness"] },
+        { "id": "q3", "prompt": "Why does the writer mention the start-up?", "options": ["To show that some debt can be a rational choice", "To warn that start-ups write bad code", "To explain how financial debt works", "To argue that products should be polished before release"], "accepted": ["To show that some debt can be a rational choice"] },
+        { "id": "q4", "prompt": "What, according to the writer, separates prudent debt from reckless debt?", "options": ["The number of shortcuts taken", "The size of the company", "Whether the shortcuts were deliberate and there is a plan to repay them", "Whether the product succeeds"], "accepted": ["Whether the shortcuts were deliberate and there is a plan to repay them"] },
+        { "id": "q5", "prompt": "What does the writer consider the real danger?", "options": ["Borrowing money to build software", "Debt that is not recognised or recorded", "Spending too long polishing code", "Teams that refuse to take shortcuts"], "accepted": ["Debt that is not recognised or recorded"] }
+      ]
+    }
+  ]
+}
