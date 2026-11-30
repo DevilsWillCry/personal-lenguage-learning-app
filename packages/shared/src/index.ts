@@ -15,3 +15,4 @@ export * from "./schemas/content";
 export * from "./schemas/assessment";
 export * from "./schemas/reading";
 export * from "./schemas/grammar";
+export * from "./schemas/dashboard";

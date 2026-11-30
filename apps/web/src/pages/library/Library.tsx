@@ -1,6 +1,6 @@
-import { CEFR_LEVELS, READING_TOPICS } from "@lla/shared";
+import { CEFR_LEVELS, READING_TOPICS, type CefrLevel } from "@lla/shared";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useReadings, type ReadingFilters } from "../../api/readings";
 import { SourceBadge } from "../../components/SourceBadge";
 
@@ -24,7 +24,12 @@ const FILTERS: { key: keyof ReadingFilters; label: string; options: Option[] }[]
 const STATUS_LABEL = { unread: "", reading: "In progress", done: "Read" } as const;
 
 export function Library() {
-  const [filters, setFilters] = useState<ReadingFilters>({});
+  // The dashboard plan links here with `?cefr=` to preselect the suggested level.
+  const [params] = useSearchParams();
+  const [filters, setFilters] = useState<ReadingFilters>(() => {
+    const cefr = params.get("cefr");
+    return CEFR_LEVELS.includes(cefr as CefrLevel) ? { cefr: cefr as CefrLevel } : {};
+  });
   const list = useReadings(filters);
 
   return (

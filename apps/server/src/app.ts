@@ -5,6 +5,7 @@ import { AiUnavailableError } from "./ai/types";
 import { getAiCapabilities } from "./ai/registry";
 import { assessmentRoutes } from "./assessment/routes";
 import { authRoutes } from "./auth/routes";
+import { dashboardRoutes } from "./dashboard/routes";
 import { exerciseRoutes } from "./exercises/routes";
 import { comparisonRoutes, grammarRoutes } from "./grammar/routes";
 import { requireSession } from "./auth/middleware";
@@ -12,6 +13,7 @@ import type { DB, Env } from "./env";
 import { profileRoutes } from "./profile/routes";
 import { readingRoutes } from "./reading/routes";
 import { reviewRoutes } from "./reviews/routes";
+import { sessionRoutes } from "./sessions/routes";
 import { dictionaryRoutes, vocabRoutes } from "./vocab/routes";
 
 const MAX_WRITE_BYTES = 64 * 1024;
@@ -45,6 +47,8 @@ export function createApp(): Hono<AppEnv> {
   app.route("/api/exercises", exerciseRoutes);
   app.route("/api/grammar", grammarRoutes);
   app.route("/api/comparisons", comparisonRoutes);
+  app.route("/api/dashboard", dashboardRoutes);
+  app.route("/api/sessions", sessionRoutes);
   app.get("/api/ai/capabilities", (c) => c.json(getAiCapabilities(c.env)));
 
   return app;

@@ -93,9 +93,14 @@ export const studySessions = sqliteTable("study_sessions", {
   plannedMinutes: integer("planned_minutes"),
   actualMinutes: integer("actual_minutes"),
   perceivedDifficulty: integer("perceived_difficulty"),
+  /** Share of correct graded answers (reviews + exercises) during the session; null if none. Set on finish. */
+  accuracy: real("accuracy"),
   plan: text("plan", { mode: "json" }),
   createdAt: createdAt(),
-}, (t) => [check("study_sessions_difficulty_chk", sql`${t.perceivedDifficulty} IS NULL OR ${t.perceivedDifficulty} BETWEEN 1 AND 5`)]);
+}, (t) => [
+  check("study_sessions_difficulty_chk", sql`${t.perceivedDifficulty} IS NULL OR ${t.perceivedDifficulty} BETWEEN 1 AND 5`),
+  index("study_sessions_started_idx").on(t.startedAt),
+]);
 
 export const activityLog = sqliteTable("activity_log", {
   id: id(),
@@ -246,7 +251,7 @@ export const reviewLogs = sqliteTable("review_logs", {
   stateBefore: text("state_before", { mode: "json" }),
   stateAfter: text("state_after", { mode: "json" }),
   createdAt: createdAt(),
-}, (t) => [index("review_logs_card_idx").on(t.cardId, t.reviewedAt)]);
+}, (t) => [index("review_logs_card_idx").on(t.cardId, t.reviewedAt), index("review_logs_reviewed_idx").on(t.reviewedAt)]);
 
 export const reviewIdempotency = sqliteTable("review_idempotency", {
   key: text("key").primaryKey(),
@@ -292,7 +297,7 @@ export const errorEvents = sqliteTable("error_events", {
   snippet: text("snippet"),
   correction: text("correction"),
   createdAt: createdAt(),
-}, (t) => [index("error_events_tag_idx").on(t.errorTag, t.createdAt)]);
+}, (t) => [index("error_events_tag_idx").on(t.errorTag, t.createdAt), index("error_events_created_idx").on(t.createdAt)]);
 
 // --- Reading --------------------------------------------------------------
 

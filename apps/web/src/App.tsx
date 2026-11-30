@@ -2,6 +2,7 @@ import { Route, Routes } from "react-router-dom";
 import { RequireAuth } from "./auth/RequireAuth";
 import { AppShell } from "./components/AppShell";
 import { Link } from "react-router-dom";
+import { Dashboard } from "./pages/Dashboard";
 import { Login } from "./pages/Login";
 import { AssessmentIntro } from "./pages/assessment/AssessmentIntro";
 import { AssessmentResult } from "./pages/assessment/AssessmentResult";
@@ -32,7 +33,7 @@ function Practice() {
   );
 }
 
-/** Placeholders until Task 13 builds Dashboard and Progress; both offer the placement assessment. */
+/** Placeholder until Progress is built; it offers the placement assessment. */
 function OffersAssessment({ title }: { title: string }) {
   return (
     <section className="flex flex-col gap-3">
@@ -52,7 +53,7 @@ export function App() {
           <RequireAuth>
             <AppShell>
               <Routes>
-                <Route path="/" element={<OffersAssessment title="Dashboard" />} />
+                <Route path="/" element={<Dashboard />} />
                 <Route path="/learn" element={<GrammarIndex />} />
                 <Route path="/learn/grammar/:slug" element={<GrammarTopic />} />
                 <Route path="/learn/compare" element={<CompareIndex />} />
