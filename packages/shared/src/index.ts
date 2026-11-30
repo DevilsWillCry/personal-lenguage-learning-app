@@ -11,3 +11,4 @@ export * from "./grading";
 export * from "./text/index";
 export * from "./schemas/vocab";
 export * from "./schemas/review";
+export * from "./schemas/content";

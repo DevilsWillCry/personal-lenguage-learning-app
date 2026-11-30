@@ -7,13 +7,15 @@
     "dev": "wrangler dev",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
-    "hash-password": "jiti scripts/hash-password.ts"
+    "hash-password": "jiti scripts/hash-password.ts",
+    "build-seed": "jiti scripts/build-seed.ts"
   },
   "dependencies": {
     "@lla/shared": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.23",
     "ts-fsrs": "^6.0.1",
+    "yaml": "^2.9.1",
     "zod": "^4.6.6"
   },
   "devDependencies": {

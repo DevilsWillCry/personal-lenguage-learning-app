@@ -1,0 +1,8 @@
+{
+  "slug": "since-vs-for",
+  "a": "since",
+  "b": "for",
+  "explanationMd": "'since' + point in time; 'for' + duration.",
+  "pairs": [{ "a": "since 2020", "b": "for five years", "noteEs": "Punto vs duración" }],
+  "topicSlugs": ["present-perfect-vs-past-simple"]
+}
