@@ -6,10 +6,10 @@ import { fetchDictionary, vocabKeys } from "../api/vocab";
 import { AudioButton } from "./AudioButton";
 
 export type WordSource = { type: SaveFromContextInput["sourceType"]; id?: string; offset?: number };
-type Props = { term: string; sentence: string; source: WordSource };
+type Props = { term: string; sentence: string; source: WordSource; onSaved?: () => void };
 
 /** Shows the user's own card for a word, or the dictionary entry if unsaved, with a Save button. */
-export function WordPanel({ term, sentence, source }: Props) {
+export function WordPanel({ term, sentence, source, onSaved }: Props) {
   const qc = useQueryClient();
   const lemma = lemmaKey(term);
 
@@ -38,7 +38,10 @@ export function WordPanel({ term, sentence, source }: Props) {
         method: "POST",
         body: JSON.stringify({ term, sentence, sourceType: source.type, sourceId: source.id, sourceOffset: source.offset }),
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: vocabKeys.all }).then(() => qc.invalidateQueries({ queryKey: ["vocab", "own", lemma] })),
+    onSuccess: () => {
+      onSaved?.();
+      return qc.invalidateQueries({ queryKey: vocabKeys.all }).then(() => qc.invalidateQueries({ queryKey: ["vocab", "own", lemma] }));
+    },
   });
 
   const item = own.data;

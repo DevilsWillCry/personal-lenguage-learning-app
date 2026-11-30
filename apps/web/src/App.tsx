@@ -6,6 +6,10 @@ import { Login } from "./pages/Login";
 import { AssessmentIntro } from "./pages/assessment/AssessmentIntro";
 import { AssessmentResult } from "./pages/assessment/AssessmentResult";
 import { AssessmentRun } from "./pages/assessment/AssessmentRun";
+import { AddText } from "./pages/library/AddText";
+import { Library } from "./pages/library/Library";
+import { PostReading } from "./pages/library/PostReading";
+import { Reader } from "./pages/library/Reader";
 import { ReviewSession } from "./pages/practice/ReviewSession";
 import { VocabCard } from "./pages/vocab/VocabCard";
 import { VocabEditor } from "./pages/vocab/VocabEditor";
@@ -13,15 +17,6 @@ import { VocabList } from "./pages/vocab/VocabList";
 
 function Placeholder({ title }: { title: string }) {
   return <h2 className="text-2xl font-semibold">{title}</h2>;
-}
-
-function Library() {
-  return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-2xl font-semibold">Library</h2>
-      <Link to="/library/vocab" className="text-accent">Personal dictionary</Link>
-    </section>
-  );
 }
 
 function Practice() {
@@ -58,6 +53,9 @@ export function App() {
                 <Route path="/practice" element={<Practice />} />
                 <Route path="/practice/reviews" element={<ReviewSession />} />
                 <Route path="/library" element={<Library />} />
+                <Route path="/library/add" element={<AddText />} />
+                <Route path="/library/readings/:id" element={<Reader />} />
+                <Route path="/library/readings/:id/activities" element={<PostReading />} />
                 <Route path="/library/vocab" element={<VocabList />} />
                 <Route path="/library/vocab/new" element={<VocabEditor />} />
                 <Route path="/library/vocab/:id" element={<VocabCard />} />

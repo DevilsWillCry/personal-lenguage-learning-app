@@ -97,6 +97,7 @@ function upsert(table: string, row: Row, conflict: string, doNotUpdate: string[]
   return `INSERT INTO ${table} (${[...cols, '"created_at"'].join(", ")}) VALUES (${[...vals, now].join(", ")}) ON CONFLICT(${conflict}) DO UPDATE SET ${sets.join(", ")}`;
 }
 
+/** lemma -> rank of its first form in `frequency/top.txt` (1-based line number, comments skipped). */
 function parseFrequency(content: string): Map<string, number> {
   const rank = new Map<string, number>();
   let n = 0;
@@ -108,6 +109,14 @@ function parseFrequency(content: string): Map<string, number> {
     if (!rank.has(key)) rank.set(key, n);
   }
   return rank;
+}
+
+/**
+ * Lemmas ranked <= n, in rank order: exactly the lemmas `difficultyOf` counts as inside the top n with the
+ * full rank map. Feeds the generated `reading/frequency.generated.ts` used for user texts.
+ */
+export function topLemmas(content: string, n: number): string[] {
+  return [...parseFrequency(content)].filter(([, r]) => r <= n).map(([lemma]) => lemma);
 }
 
 const AUTO_FIELDS = (c: GrammarFrontmatter["exercises"][number]) => ({

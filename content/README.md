@@ -64,3 +64,5 @@ Licence: top 20,000 words of FrequencyWords (Hermit Dave, OpenSubtitles 2018, `c
 licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). Source URL, licence and attribution are in the
 file header. The list was lowercased, filtered to letters and apostrophes, deduplicated and truncated; counts were dropped.
 It comes from film/TV subtitles, so it favours spoken English and contains some proper names.
+`pnpm build-seed` also regenerates `apps/server/src/reading/frequency.generated.ts` (the lemmas ranked ≤ 3000, ~20 KB),
+bundled into the Worker so texts pasted by the user get the same `difficulty` as seeded readings; a test checks it is in sync.
