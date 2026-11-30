@@ -56,6 +56,16 @@ describe("buildDailyPlan", () => {
     expect(r.reasonEs.toLowerCase()).toContain("gramática");
   });
 
+  it("routes a vocabulary weakness to vocabulary practice, not grammar", () => {
+    const skills = [{ skill: "grammar" as const, cefr: "B2" as const, score: 50 }, { skill: "vocabulary" as const, cefr: "B1" as const, score: 70 }];
+    const plan = buildDailyPlan({ ...base, skills });
+    expect(block(plan, "grammar_reinforcement")).toBeUndefined();
+    const v = block(plan, "vocab_reinforcement")!;
+    expect(v).toMatchObject({ minutes: 5, target: { cefr: "B1" } });
+    expect(v.reasonEs).toContain("vocabulario");
+    expect(sum(plan)).toBe(25);
+  });
+
   it("does not call a skill weakest when grammar and vocabulary are level", () => {
     const skills = [{ skill: "grammar" as const, cefr: "B1" as const, score: 50 }, { skill: "vocabulary" as const, cefr: "B1" as const, score: 50 }];
     const r = block(buildDailyPlan({ ...base, skills }), "grammar_reinforcement")!;

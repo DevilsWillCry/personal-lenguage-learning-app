@@ -4,6 +4,7 @@ import type { PlanBlock } from "@lla/shared";
 const TITLE: Record<PlanBlock["kind"], string> = {
   reviews: "Reviews",
   grammar_reinforcement: "Grammar reinforcement",
+  vocab_reinforcement: "Vocabulary reinforcement",
   reading: "Reading",
   new_words: "New words",
   production: "Production",
@@ -17,6 +18,8 @@ export function blockHref(b: PlanBlock): string {
       return "/practice/reviews";
     case "grammar_reinforcement":
       return b.target?.slug ? `/learn/grammar/${encodeURIComponent(b.target.slug)}` : "/learn";
+    case "vocab_reinforcement":
+      return "/library/vocab";
     case "reading":
       return b.target?.cefr ? `/library?cefr=${b.target.cefr}` : "/library";
     case "production":
@@ -27,7 +30,7 @@ export function blockHref(b: PlanBlock): string {
 function detail(b: PlanBlock): string | null {
   if (b.kind === "reading" && b.target?.cefr) return `Level ${b.target.cefr}`;
   if ((b.kind === "reviews" || b.kind === "new_words") && b.target?.count !== undefined) return `${b.target.count} cards`;
-  if (b.kind === "grammar_reinforcement" && !b.target?.slug && b.target?.cefr) return `Level ${b.target.cefr}`;
+  if ((b.kind === "grammar_reinforcement" || b.kind === "vocab_reinforcement") && !b.target?.slug && b.target?.cefr) return `Level ${b.target.cefr}`;
   return null;
 }
 

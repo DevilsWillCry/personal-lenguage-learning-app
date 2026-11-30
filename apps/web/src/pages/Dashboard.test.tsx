@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DashboardResponse } from "@lla/shared";
+import { blockHref } from "../components/PlanBlocks";
 import { Dashboard } from "./Dashboard";
 
 afterEach(() => vi.restoreAllMocks());
@@ -92,5 +93,9 @@ describe("Dashboard", () => {
     await waitFor(() => expect(calls.find((c) => c.url === "/api/sessions/s1/finish")?.body).toBe(JSON.stringify({ perceivedDifficulty: 4 })));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(await screen.findByRole("button", { name: "Start" })).toBeInTheDocument();
+  });
+
+  it("sends vocabulary reinforcement to the personal dictionary", () => {
+    expect(blockHref({ kind: "vocab_reinforcement", minutes: 5, reasonEs: "x", target: { cefr: "B1" } })).toBe("/library/vocab");
   });
 });

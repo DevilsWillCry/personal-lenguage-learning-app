@@ -151,14 +151,49 @@ describe("study sessions", () => {
 
     const fin = await post(`/api/sessions/${id}/finish`, { perceivedDifficulty: 4 });
     expect(fin.status).toBe(200);
-    expect(await fin.json()).toMatchObject({ actualMinutes: 12, accuracy: 2 / 3 });
+    expect(await fin.json()).toMatchObject({ actualMinutes: 3, accuracy: 2 / 3 });
     const row = await env.DB.prepare("SELECT actual_minutes AS m, perceived_difficulty AS p, accuracy AS a, ended_at AS e FROM study_sessions WHERE id = ?")
       .bind(id).first<{ m: number; p: number; a: number; e: number }>();
-    expect(row).toMatchObject({ m: 12, p: 4, a: 2 / 3 });
+    expect(row).toMatchObject({ m: 3, p: 4, a: 2 / 3 });
     expect(row!.e).toBeGreaterThan(started);
     expect((await dashboard()).activeSession).toBeNull();
 
     expect((await post(`/api/sessions/${id}/finish`, { perceivedDifficulty: 3 })).status).toBe(409);
+  });
+
+  const startAt = async (plannedMinutes: number, started: number) => {
+    const { id } = (await (await post("/api/sessions", { plannedMinutes, plan: [] })).json()) as { id: string };
+    await env.DB.prepare("UPDATE study_sessions SET started_at = ? WHERE id = ?").bind(started, id).run();
+    return id;
+  };
+
+  it("caps a forgotten session at the time of its last activity", async () => {
+    const started = Date.now() - 8 * 3600_000;
+    const id = await startAt(25, started);
+    const cardId = await addDueCard("late", new Date(started));
+    await getDb(env).insert(reviewLogs).values([
+      { cardId, rating: "good", wasCorrect: true, reviewedAt: new Date(started + 5 * 60_000) },
+      { cardId, rating: "again", wasCorrect: false, reviewedAt: new Date(started + 19.5 * 60_000) },
+    ]);
+    await env.DB.prepare("INSERT INTO activity_log (id, module, activity_type, duration_s, created_at) VALUES ('al1', 'reading', 'read', 60, ?)")
+      .bind(started + 10 * 60_000).run();
+    const res = await post(`/api/sessions/${id}/finish`, { perceivedDifficulty: 3 });
+    expect(await res.json()).toEqual({ actualMinutes: 20, accuracy: 0.5 });
+  });
+
+  it("never exceeds twice the planned time even when activity spans longer", async () => {
+    const started = Date.now() - 8 * 3600_000;
+    const id = await startAt(15, started);
+    await env.DB.prepare("INSERT INTO activity_log (id, module, activity_type, duration_s, created_at) VALUES ('al2', 'reviews', 'review', 5, ?)")
+      .bind(started + 2 * 3600_000).run();
+    expect(await (await post(`/api/sessions/${id}/finish`, { perceivedDifficulty: 3 })).json()).toEqual({ actualMinutes: 30, accuracy: null });
+  });
+
+  it("without any activity a late finish counts at most the planned time", async () => {
+    const id = await startAt(25, Date.now() - 3 * 3600_000);
+    expect(await (await post(`/api/sessions/${id}/finish`, { perceivedDifficulty: 2 })).json()).toEqual({ actualMinutes: 25, accuracy: null });
+    const quick = await startAt(25, Date.now() - 4 * 60_000);
+    expect(await (await post(`/api/sessions/${quick}/finish`, { perceivedDifficulty: 2 })).json()).toMatchObject({ actualMinutes: 4 });
   });
 
   it("validates input", async () => {

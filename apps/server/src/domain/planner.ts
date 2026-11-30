@@ -28,8 +28,6 @@ const FATIGUE_ACCURACY = 0.6;
 const EASY_DIFFICULTY = 2;
 const DAY_MS = 24 * 3600 * 1000;
 
-const SKILL_ES: Partial<Record<Skill, string>> = { grammar: "gramática", vocabulary: "vocabulario" };
-
 const isHard = (s: PlanInput["lastSessions"][number]) =>
   (s.perceivedDifficulty !== null && s.perceivedDifficulty >= FATIGUE_DIFFICULTY) || (s.accuracy !== null && s.accuracy < FATIGUE_ACCURACY);
 
@@ -47,11 +45,13 @@ function daysSince(at: Date | undefined, now: Date | undefined): number | null {
   return Math.floor((now.getTime() - at.getTime()) / DAY_MS);
 }
 
-function reinforcement(input: PlanInput): Pick<PlanBlock, "reasonEs" | "target"> {
+/** The ~20% reinforcement block: grammar for a mapped error or a grammar weakness, vocabulary for a vocabulary weakness. */
+function reinforcement(input: PlanInput): Pick<PlanBlock, "kind" | "reasonEs" | "target"> {
   const mapped = input.topErrors.find((e) => Object.hasOwn(ERROR_TAGS, e.tag) && ERROR_TAGS[e.tag].grammarTopicSlug);
   if (mapped) {
     const info = ERROR_TAGS[mapped.tag];
     return {
+      kind: "grammar_reinforcement",
       reasonEs: `Porque fallas «${info.labelEs}» (${mapped.count} ${mapped.count === 1 ? "vez" : "veces"} en 30 días).`,
       target: { slug: info.grammarTopicSlug! },
     };
@@ -63,9 +63,16 @@ function reinforcement(input: PlanInput): Pick<PlanBlock, "reasonEs" | "target">
   const cefr = weakest?.cefr ?? input.readingCefr;
   const level = candidates.length === 2 && candidates[0]!.cefr === candidates[1]!.cefr && candidates[0]!.score === candidates[1]!.score;
   if (!weakest || level) {
-    return { reasonEs: `Sin errores frecuentes registrados: refuerza un tema de gramática de tu nivel (${cefr}).`, target: { cefr } };
+    return { kind: "grammar_reinforcement", reasonEs: `Sin errores frecuentes registrados: refuerza un tema de gramática de tu nivel (${cefr}).`, target: { cefr } };
   }
-  return { reasonEs: `Porque tu estimación más baja es ${SKILL_ES[weakest.skill]} (${cefr}): repasa un tema de ese nivel.`, target: { cefr } };
+  if (weakest.skill === "vocabulary") {
+    return {
+      kind: "vocab_reinforcement",
+      reasonEs: `Porque tu estimación más baja es vocabulario (${cefr}): repasa las palabras de tu diccionario.`,
+      target: { cefr },
+    };
+  }
+  return { kind: "grammar_reinforcement", reasonEs: `Porque tu estimación más baja es gramática (${cefr}): repasa un tema de ese nivel.`, target: { cefr } };
 }
 
 /**
@@ -93,7 +100,7 @@ export function buildDailyPlan(input: PlanInput): PlanBlock[] {
   }
 
   const reinforceMinutes = Math.round(minutes * REINFORCEMENT_SHARE);
-  plan.push({ kind: "grammar_reinforcement", minutes: reinforceMinutes, ...reinforcement(input) });
+  plan.push({ minutes: reinforceMinutes, ...reinforcement(input) });
 
   const last = input.lastSessions[0];
   const levelUp = !fatigued && last?.perceivedDifficulty != null && last.perceivedDifficulty <= EASY_DIFFICULTY;

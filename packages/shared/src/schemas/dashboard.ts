@@ -7,7 +7,7 @@ export type PlanMinutes = (typeof PLAN_MINUTES)[number];
 
 const PlanMinutesSchema = z.literal(PLAN_MINUTES);
 
-export const PLAN_BLOCK_KINDS = ["reviews", "grammar_reinforcement", "reading", "new_words", "production"] as const;
+export const PLAN_BLOCK_KINDS = ["reviews", "grammar_reinforcement", "vocab_reinforcement", "reading", "new_words", "production"] as const;
 export type PlanBlockKind = (typeof PLAN_BLOCK_KINDS)[number];
 
 export const PlanBlock = z.object({
