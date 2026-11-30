@@ -7,5 +7,4 @@ export type Env = {
   PBKDF2_ITERATIONS?: string;
 };
 
-/** Placeholder until the Drizzle client lands in Task 2. */
-export type DB = unknown;
+export type { DB } from "./db/client";
