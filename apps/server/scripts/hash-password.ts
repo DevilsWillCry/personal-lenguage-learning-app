@@ -19,4 +19,7 @@ async function main(): Promise<void> {
   console.log(await hashPassword(pw, iterations));
 }
 
-void main();
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
