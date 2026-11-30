@@ -140,7 +140,8 @@ function download(file: ExportFile) {
   a.href = url;
   a.download = exportFileName(new Date());
   a.click();
-  URL.revokeObjectURL(url);
+  // Revoking right away can cancel the download in some browsers.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /** FileReader rather than `Blob.text()`, which some environments (jsdom) lack. */
@@ -192,9 +193,9 @@ function DataSection() {
   const onConfirmImport = (file: ExportFile) => {
     setPending(null);
     void run("Importing", async (progress) => {
-      const n = await importFile(file, progress);
+      const { imported, skipped } = await importFile(file, progress);
       await qc.invalidateQueries();
-      return `Imported ${n} rows.`;
+      return `Imported ${imported} rows${skipped ? `, skipped ${skipped}` : ""}.`;
     });
   };
 
@@ -224,8 +225,9 @@ function DataSection() {
         <div role="alertdialog" aria-labelledby="import-confirm-title" className="flex flex-col gap-2 rounded-md border border-red-600 p-3 text-sm">
           <p id="import-confirm-title" className="font-semibold">Overwrite your data?</p>
           <p>
-            Importing {pending.name} ({pendingRows} rows, exported {new Date(pending.file.exportedAt).toLocaleString()}) replaces every
-            row with the same id. This cannot be undone.
+            Importing {pending.name} ({pendingRows} rows, exported {new Date(pending.file.exportedAt).toLocaleString()}) overwrites
+            every entry with the same id and replaces your profile settings. Entries that are not in the file are kept. Rows that
+            clash with a different existing entry, or that point at missing content, are skipped. This cannot be undone.
           </p>
           <div className="flex gap-2">
             <button type="button" onClick={() => onConfirmImport(pending.file)} className="rounded-md bg-red-600 px-3 py-2 font-medium text-white">

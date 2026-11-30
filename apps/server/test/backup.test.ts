@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ExportFile, ExportPage, ExportRow } from "@lla/shared";
 import { getTableName } from "drizzle-orm";
 import { exportPage, USER_TABLES, userTable } from "../src/backup/export";
-import { runBackup } from "../src/backup/cron";
+import { BACKUP_QUERY_BUDGET, runBackup, runDaily, type BackupManifest } from "../src/backup/cron";
 
 const BASE = "https://example.com";
 let cookie = "";
@@ -24,8 +24,12 @@ async function wipe() {
 
 beforeEach(async () => {
   await wipe();
-  const listed = await env.BACKUPS.list();
-  if (listed.objects.length) await env.BACKUPS.delete(listed.objects.map((o) => o.key));
+  await env.DB.prepare("DELETE FROM backup_state").run();
+  for (;;) {
+    const listed = await env.BACKUPS.list();
+    if (!listed.objects.length) break;
+    await env.BACKUPS.delete(listed.objects.map((o) => o.key));
+  }
 });
 
 function call(path: string, init: RequestInit = {}) {
@@ -92,6 +96,15 @@ async function exportAll(): Promise<ExportFile> {
   return { version: 1, exportedAt: new Date().toISOString(), tables };
 }
 
+async function importAll(file: ExportFile) {
+  for (const table of USER_TABLES) {
+    const rows = file.tables[table]!;
+    if (!rows.length) continue;
+    const res = await post("/api/import", { version: 1, table, rows });
+    expect(res.status, table).toBe(200);
+  }
+}
+
 const counts = async () => {
   const out: Record<string, number> = {};
   for (const t of USER_TABLES) out[t] = (await env.DB.prepare(`SELECT count(*) AS n FROM ${t}`).first<{ n: number }>())!.n;
@@ -104,7 +117,7 @@ describe("USER_TABLES", () => {
     const { results } = await env.DB.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_%' ESCAPE '\\' AND name <> 'd1_migrations'",
     ).all<{ name: string }>();
-    const infra = ["login_attempts", "review_idempotency"];
+    const infra = ["login_attempts", "review_idempotency", "backup_state"];
     const known = new Set<string>([...USER_TABLES, ...CONTENT_TABLES, ...infra]);
     // A new table must be classified here (and exported if it holds user data).
     expect(results.map((r) => r.name).filter((n) => !known.has(n))).toEqual([]);
@@ -161,9 +174,10 @@ describe("export / import", () => {
     expect((await post("/api/import", { version: 1, table: "grammar_topics", rows: [row] })).status).toBe(400);
     expect((await post("/api/import", { version: 1, table: "activity_log", rows: [{ ...row, "x; DROP TABLE profile": 1 }] })).status).toBe(400);
     expect((await post("/api/import", { version: 1, table: "activity_log", rows: [{ module: "reviews" }] })).status).toBe(400);
+    expect((await post("/api/import", { version: 1, table: "profile", rows: [{ id: "p1" }, { id: "p2" }] })).status).toBe(400);
     const ok = await post("/api/import", { version: 1, table: "activity_log", rows: [row] });
     expect(ok.status).toBe(200);
-    expect(await ok.json()).toEqual({ imported: 1 });
+    expect(await ok.json()).toEqual({ imported: 1, skipped: 0 });
   });
 
   it("accepts an import batch above the global 64 KB write limit", async () => {
@@ -171,26 +185,177 @@ describe("export / import", () => {
     const row = { id: "r-big", title: "Big", body, cefr: "B1", topic: "Technology", source_kind: "user", word_count: 1, created_at: T };
     expect((await post("/api/import", { version: 1, table: "readings", rows: [row] })).status).toBe(200);
   });
+
+  it("restores the profile into the existing singleton row", async () => {
+    await fixture();
+    const file = await exportAll();
+    for (const t of [...USER_TABLES].reverse()) await env.DB.prepare(`DELETE FROM ${t} WHERE ${USER_FILTER[t]}`).run();
+    // Opening the app on the fresh database creates a default profile (random id) and 7 default estimates.
+    expect((await call("/api/settings")).status).toBe(200);
+    await env.DB.prepare("UPDATE profile SET timezone = 'UTC', request_retention = 0.8").run();
+    await importAll(file);
+    const { results } = await env.DB.prepare("SELECT id, timezone, request_retention FROM profile").all();
+    expect(results).toEqual([{ id: "p1", timezone: "Europe/Madrid", request_retention: 0.9 }]);
+    // Default estimates are adopted by skill: one row per skill, with the imported grammar estimate.
+    const grammar = await env.DB.prepare("SELECT id, cefr FROM skill_estimates WHERE skill = 'grammar'").all();
+    expect(grammar.results).toEqual([{ id: "s1", cefr: "B2" }]);
+    expect((await env.DB.prepare("SELECT count(*) AS n FROM skill_estimates").first<{ n: number }>())!.n).toBe(7);
+    const s = (await (await call("/api/settings")).json()) as { timezone: string; requestRetention: number };
+    expect(s).toMatchObject({ timezone: "Europe/Madrid", requestRetention: 0.9 });
+  });
+
+  it("merges without deleting rows created after the export", async () => {
+    await fixture();
+    const file = await exportAll();
+    // After the export: a new review of an exported card, and an edit of an exported item.
+    await env.DB.prepare(`INSERT INTO review_logs (id, card_id, rating, reviewed_at, created_at) VALUES ('rl-new', 'c1', 'good', ${T + 1}, ${T + 1})`).run();
+    await env.DB.prepare("UPDATE lexical_items SET notes = 'edited' WHERE id = 'i1'").run();
+    await importAll(file);
+    expect(await env.DB.prepare("SELECT id FROM review_logs WHERE id = 'rl-new'").first()).not.toBeNull();
+    expect((await env.DB.prepare("SELECT count(*) AS n FROM senses").first<{ n: number }>())!.n).toBe(1);
+    // Rows in the file win over their current version.
+    expect((await env.DB.prepare("SELECT notes FROM lexical_items WHERE id = 'i1'").first<{ notes: string | null }>())!.notes).toBeNull();
+  });
+
+  it("skips rows that clash with a different entry or whose parent is missing", async () => {
+    await fixture();
+    const item = { id: "i-other", term: "leverage", lemma: "leverage", created_at: T };
+    const res = await post("/api/import", { version: 1, table: "lexical_items", rows: [item] });
+    expect(await res.json()).toEqual({ imported: 0, skipped: 1 });
+    const sense = { id: "se-other", item_id: "i-other", created_at: T };
+    const res2 = await post("/api/import", { version: 1, table: "senses", rows: [sense] });
+    expect(await res2.json()).toEqual({ imported: 0, skipped: 1 });
+    expect(await env.DB.prepare("SELECT id FROM lexical_items WHERE id = 'i-other'").first()).toBeNull();
+  });
+
+  it("skips seed rows in mixed tables", async () => {
+    const reading = { id: "reading:x", title: "S", body: "B.", cefr: "B1", topic: "Technology", source_kind: "ai_generated", created_at: T };
+    const exercise = { id: "exercise:x", type: "cloze", target_type: "topic", target_id: "t", prompt: "{}", answer: "{}", origin: "seed", created_at: T };
+    const mistake = { id: "mistake:x", target_type: "grammar_topic", target_id: "t", wrong: "a", right: "b", created_at: T };
+    for (const [table, row] of [["readings", reading], ["exercises", exercise], ["common_mistakes", mistake]] as const) {
+      const res = await post("/api/import", { version: 1, table, rows: [row] });
+      expect(await res.json(), table).toEqual({ imported: 0, skipped: 1 });
+    }
+    expect((await env.DB.prepare("SELECT count(*) AS n FROM readings").first<{ n: number }>())!.n).toBe(0);
+  });
 });
 
-describe("runBackup", () => {
-  const key = (d: string) => `backups/app-${d}.json`;
+/** D1 wrapper that counts prepared statements (each is one query against the per-invocation limit). */
+function countingDb(): { db: D1Database; count: () => number; reset: () => void } {
+  let n = 0;
+  const db = new Proxy(env.DB, {
+    get(target, prop) {
+      const v = Reflect.get(target, prop, target);
+      if (prop === "prepare") return (q: string) => { n++; return target.prepare(q); };
+      return typeof v === "function" ? v.bind(target) : v;
+    },
+  });
+  return { db, count: () => n, reset: () => { n = 0; } };
+}
 
-  it("writes today's export and keeps the newest 14", async () => {
+const objectKeys = async (prefix: string) => {
+  const keys: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const l = await env.BACKUPS.list({ prefix, cursor });
+    keys.push(...l.objects.map((o) => o.key));
+    cursor = l.truncated ? l.cursor : undefined;
+  } while (cursor);
+  return keys.sort();
+};
+
+/** Runs the backup step until the set for `now` is complete; returns the statements used per run. */
+async function backupUntilDone(now: Date, max = 40) {
+  const { db, count, reset } = countingDb();
+  const perRun: number[] = [];
+  for (let i = 0; i < max; i++) {
+    reset();
+    const done = await runBackup({ DB: db, BACKUPS: env.BACKUPS }, now);
+    perRun.push(count());
+    if (done) return perRun;
+  }
+  throw new Error("backup did not complete");
+}
+
+describe("chunked R2 backup", () => {
+  it("completes a set over several bounded runs and writes the manifest last", async () => {
     await fixture();
-    for (let d = 1; d <= 15; d++) await env.BACKUPS.put(key(`2026-01-${String(d).padStart(2, "0")}`), "{}");
+    await env.DB.prepare(`
+      WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1201)
+      INSERT INTO activity_log (id, module, activity_type, created_at) SELECT printf('ax%04d', i), 'reviews', 'review', ${T} FROM n`).run();
+    const now = new Date("2026-02-01T03:00:00Z");
+    const { db, count } = countingDb();
+    expect(await runBackup({ DB: db, BACKUPS: env.BACKUPS }, now)).toBe(false);
+    expect(count()).toBeLessThanOrEqual(BACKUP_QUERY_BUDGET);
+    expect(await env.BACKUPS.head("backups/2026-02-01/manifest.json")).toBeNull();
+
+    const perRun = await backupUntilDone(now);
+    expect(perRun.length).toBeGreaterThan(1);
+    expect(Math.max(...perRun)).toBeLessThanOrEqual(BACKUP_QUERY_BUDGET);
+
+    const manifest = (await (await env.BACKUPS.get("backups/2026-02-01/manifest.json"))!.json()) as BackupManifest;
+    expect(manifest.version).toBe(1);
+    expect(Object.keys(manifest.tables)).toEqual([...USER_TABLES]);
+    expect(manifest.tables.activity_log!.rows).toBe(1202);
+    expect(manifest.tables.activity_log!.chunks).toEqual([
+      "backups/2026-02-01/activity_log-0.json", "backups/2026-02-01/activity_log-1.json", "backups/2026-02-01/activity_log-2.json",
+    ]);
+    // Chunks reassemble the full export.
+    const rows = [];
+    for (const k of manifest.tables.lexical_items!.chunks) rows.push(...((await (await env.BACKUPS.get(k))!.json()) as { rows: unknown[] }).rows);
+    expect(rows).toEqual((await exportPage(env.DB, "lexical_items")).rows);
+
+    // Further runs the same day do nothing.
+    const again = countingDb();
+    expect(await runBackup({ DB: again.db, BACKUPS: env.BACKUPS }, new Date(now.getTime() + 600_000))).toBe(true);
+    expect(again.count()).toBeLessThanOrEqual(2);
+  });
+
+  it("keeps the 14 newest complete sets and drops older incomplete ones", async () => {
+    const day = (d: number) => `2026-01-${String(d).padStart(2, "0")}`;
+    for (let d = 1; d <= 15; d++) {
+      await env.BACKUPS.put(`backups/${day(d)}/profile-0.json`, "{}");
+      await env.BACKUPS.put(`backups/${day(d)}/manifest.json`, "{}");
+    }
+    // An abandoned set older than the 14 kept ones, and one inside the kept range.
+    await env.BACKUPS.put(`backups/${day(1)}x/profile-0.json`, "{}");
+    await env.BACKUPS.put("backups/2025-12-31/profile-0.json", "{}");
+    await env.BACKUPS.put(`backups/${day(10)}-partial/profile-0.json`, "{}");
+    await backupUntilDone(new Date("2026-02-01T03:00:00Z"));
+    const manifests = (await objectKeys("backups/")).filter((k) => k.endsWith("/manifest.json"));
+    expect(manifests).toHaveLength(14);
+    expect(manifests[0]).toBe(`backups/${day(3)}/manifest.json`);
+    expect(manifests.at(-1)).toBe("backups/2026-02-01/manifest.json");
+    expect(await objectKeys(`backups/${day(1)}/`)).toEqual([]);
+    expect(await objectKeys(`backups/${day(2)}/`)).toEqual([]);
+    expect(await objectKeys("backups/2025-12-31/")).toEqual([]);
+  });
+
+  it("resumes an unfinished set on a later day before starting a new one", async () => {
+    await fixture();
     await runBackup(env, new Date("2026-02-01T03:00:00Z"));
-    const keys = (await env.BACKUPS.list({ prefix: "backups/" })).objects.map((o) => o.key).sort();
-    expect(keys).toHaveLength(14);
-    expect(keys).not.toContain(key("2026-01-01"));
-    expect(keys.at(-1)).toBe(key("2026-02-01"));
-    const file = (await (await env.BACKUPS.get(key("2026-02-01")))!.json()) as ExportFile;
-    expect(file.version).toBe(1);
-    expect(file.tables.lexical_items).toHaveLength(2);
-    expect(Object.keys(file.tables).sort()).toEqual([...USER_TABLES].sort());
+    await backupUntilDone(new Date("2026-02-02T03:00:00Z"));
+    expect(await env.BACKUPS.head("backups/2026-02-01/manifest.json")).not.toBeNull();
+    expect(await env.BACKUPS.head("backups/2026-02-02/manifest.json")).toBeNull();
+    await backupUntilDone(new Date("2026-02-02T03:10:00Z"));
+    expect(await env.BACKUPS.head("backups/2026-02-02/manifest.json")).not.toBeNull();
   });
 
   it("does nothing without a binding", async () => {
-    await expect(runBackup({ ...env, BACKUPS: undefined }, new Date())).resolves.toBeUndefined();
+    const { db, count } = countingDb();
+    await expect(runBackup({ DB: db, BACKUPS: undefined }, new Date())).resolves.toBe(true);
+    expect(count()).toBe(0);
+  });
+});
+
+describe("runDaily", () => {
+  it("runs every step and rethrows failures together", async () => {
+    await call("/api/profile");
+    const bucket = new Proxy(env.BACKUPS, {
+      get: (t, p) => (p === "put" ? () => Promise.reject(new Error("r2 down")) : (Reflect.get(t, p, t) as Function).bind(t)),
+    });
+    const broken = { ...env, BACKUPS: bucket };
+    await expect(runDaily(broken, new Date())).rejects.toBeInstanceOf(AggregateError);
+    expect((await env.DB.prepare("SELECT count(*) AS n FROM skill_estimate_history").first<{ n: number }>())!.n).toBeGreaterThan(0);
   });
 });

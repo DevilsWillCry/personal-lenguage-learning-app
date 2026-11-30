@@ -48,9 +48,9 @@ it("imports tables in dependency order, skipping empty ones", async () => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) => {
     const body = JSON.parse(String(init?.body)) as { table: string; rows: unknown[]; version: number };
     sent.push(`${body.table}:${body.rows.length}:v${body.version}`);
-    return new Response(JSON.stringify({ imported: body.rows.length }), { status: 200 });
+    return new Response(JSON.stringify({ imported: body.rows.length - 1, skipped: 1 }), { status: 200 });
   });
   const file: ExportFile = { version: 1, exportedAt: "x", tables: { review_logs: [{ id: "l" }], lexical_items: [{ id: "i" }, { id: "j" }], senses: [] } };
-  expect(await importFile(file)).toBe(3);
+  expect(await importFile(file)).toEqual({ imported: 1, skipped: 2 });
   expect(sent).toEqual(["lexical_items:2:v1", "review_logs:1:v1"]);
 });

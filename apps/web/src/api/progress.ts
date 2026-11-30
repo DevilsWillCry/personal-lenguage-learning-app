@@ -88,18 +88,19 @@ export function chunkRows(rows: ExportRow[], maxRows = MAX_IMPORT_ROWS, maxBytes
   return out;
 }
 
-/** Imports the tables in dependency order, batch by batch. Returns the number of rows written. */
-export async function importFile(file: ExportFile, onTable?: (table: string) => void): Promise<number> {
-  let total = 0;
+/** Imports the tables in dependency order, batch by batch. Returns the rows written and skipped. */
+export async function importFile(file: ExportFile, onTable?: (table: string) => void): Promise<{ imported: number; skipped: number }> {
+  const total = { imported: 0, skipped: 0 };
   for (const table of USER_TABLES) {
     const rows = file.tables[table] ?? [];
     if (!rows.length) continue;
     onTable?.(table);
     for (const batch of chunkRows(rows)) {
-      const res = await api<{ imported: number }>("/api/import", {
+      const res = await api<{ imported: number; skipped: number }>("/api/import", {
         method: "POST", body: JSON.stringify({ version: file.version, table, rows: batch }),
       });
-      total += res.imported;
+      total.imported += res.imported;
+      total.skipped += res.skipped;
     }
   }
   return total;

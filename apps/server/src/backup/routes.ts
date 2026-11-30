@@ -34,7 +34,7 @@ importRoutes.post(
     const parsed = ImportInput.safeParse(await c.req.json().catch(() => undefined));
     if (!parsed.success) return c.json({ message: "Invalid input", issues: parsed.error.issues }, 400);
     try {
-      return c.json({ imported: await importRows(c.env.DB, parsed.data.table, parsed.data.rows) });
+      return c.json(await importRows(c.env.DB, parsed.data.table, parsed.data.rows));
     } catch (err) {
       if (err instanceof ImportValidationError) return c.json({ message: err.message }, 400);
       throw err;

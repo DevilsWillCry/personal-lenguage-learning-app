@@ -143,7 +143,7 @@ describe("daily skill snapshot", () => {
   it("the cron handler snapshots even without an R2 binding", async () => {
     await call("/api/profile");
     const ctx = createExecutionContext();
-    await worker.scheduled(createScheduledController({ scheduledTime: Date.now(), cron: "0 3 * * *" }), { ...env, BACKUPS: undefined }, ctx);
+    await worker.scheduled(createScheduledController({ scheduledTime: Date.now(), cron: "*/10 3 * * *" }), { ...env, BACKUPS: undefined }, ctx);
     await waitOnExecutionContext(ctx);
     expect(await count()).toBe(7);
   });

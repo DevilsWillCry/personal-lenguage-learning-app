@@ -17,9 +17,10 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
-  // Daily job: skill-estimate snapshot + JSON backup to R2 (backups/app-YYYY-MM-DD.json, newest 14 kept).
+  // Nightly job, every 10 min from 03:00 to 03:50 UTC: skill-estimate snapshot (first run of the day) and one chunk
+  // of the JSON backup to R2 (backups/YYYY-MM-DD/<table>-<n>.json + manifest.json; newest 14 complete sets kept).
   // R2 needs a payment card on the Cloudflare account. Until it is enabled the binding stays commented out and
   // the backup step only logs "backup skipped"; to enable: `wrangler r2 bucket create lla-backups`, then uncomment.
   // "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "lla-backups" }],
-  "triggers": { "crons": ["0 3 * * *"] }
+  "triggers": { "crons": ["*/10 3 * * *"] }
 }

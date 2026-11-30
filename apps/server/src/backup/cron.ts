@@ -1,71 +1,147 @@
-import { EXPORT_VERSION, localDate, type ExportFile, type ExportRow } from "@lla/shared";
-import { getDb } from "../db/client";
-import { getProfileSettings } from "../db/profile";
+import { EXPORT_VERSION, localDate, USER_TABLES, type ExportRow } from "@lla/shared";
+import { DEFAULT_SETTINGS } from "../db/profile";
 import type { Env } from "../env";
 import { snapshotSkillEstimates } from "../progress/snapshot";
-import { exportPage, USER_TABLES } from "./export";
+import { pageStatement, toPage } from "./export";
 
-export const BACKUP_PREFIX = "backups/app-";
+export const BACKUP_ROOT = "backups/";
 export const KEEP_BACKUPS = 14;
+/** Pages read per cron run, all in one D1 batch. */
+export const PAGES_PER_RUN = 6;
+/** D1 statements per run: state + profile read, the pages, and the state write. */
+export const BACKUP_QUERY_BUDGET = 2 + PAGES_PER_RUN + 1;
 
-/** Full export file, read page by page like the client does. */
-export async function buildExport(d1: D1Database, now: Date): Promise<ExportFile> {
-  const tables: Record<string, ExportRow[]> = {};
-  for (const table of USER_TABLES) {
-    const rows: ExportRow[] = [];
-    let cursor: string | undefined;
-    do {
-      const page = await exportPage(d1, table, cursor);
-      rows.push(...page.rows);
-      cursor = page.nextCursor;
-    } while (cursor);
-    tables[table] = rows;
-  }
-  return { version: EXPORT_VERSION, exportedAt: now.toISOString(), tables };
-}
+type TableProgress = { rows: number; chunks: string[] };
+
+export type BackupManifest = {
+  version: typeof EXPORT_VERSION;
+  date: string;
+  startedAt: string;
+  completedAt: string;
+  tables: Record<string, TableProgress>;
+};
+
+type State = { date: string; tableIdx: number; cursor: string | null; progress: Record<string, TableProgress>; startedAt: number; doneAt: number | null };
+type StateRow = { date: string; table_idx: number; cursor: string | null; progress: string; started_at: number; done_at: number | null };
+
+const setPrefix = (date: string) => `${BACKUP_ROOT}${date}/`;
+const json = { httpMetadata: { contentType: "application/json" } };
 
 /**
- * Daily backup to R2 as `backups/app-YYYY-MM-DD.json` (the user's local date), keeping the newest 14.
- * Without the `BACKUPS` binding (R2 not enabled on the account) it only logs and returns.
+ * One step of the chunked daily backup to R2. The cron fires every 10 minutes from 03:00 to 03:50; each run reads at
+ * most `PAGES_PER_RUN` pages (one D1 batch), writes each page as `backups/YYYY-MM-DD/<table>-<n>.json` and saves the
+ * cursor in `backup_state`. When the last table is written it puts `manifest.json` (the completion mark) and prunes
+ * to the newest 14 complete sets. An unfinished set is resumed (even on a later night) before a new one starts.
+ * The set is not a point-in-time snapshot: `pnpm backup:pull` and D1 Time Travel are the authoritative backups.
+ * Returns true when no work is pending (set complete, or no `BACKUPS` binding).
  */
-export async function runBackup(env: Pick<Env, "DB" | "BACKUPS">, now: Date): Promise<void> {
+export async function runBackup(env: Pick<Env, "DB" | "BACKUPS">, now: Date): Promise<boolean> {
   const bucket = env.BACKUPS;
   if (!bucket) {
     console.log("backup skipped: no BACKUPS R2 binding");
-    return;
+    return true;
   }
-  const { timezone } = await getProfileSettings(getDb(env));
-  const file = await buildExport(env.DB, now);
-  await bucket.put(`${BACKUP_PREFIX}${localDate(now, timezone)}.json`, JSON.stringify(file), {
-    httpMetadata: { contentType: "application/json" },
-  });
+  const d1 = env.DB;
+  const [stateRes, profileRes] = await d1.batch([
+    d1.prepare("SELECT * FROM backup_state WHERE id = 'current'"),
+    d1.prepare("SELECT timezone FROM profile LIMIT 1"),
+  ]);
+  const row = (stateRes!.results as StateRow[])[0];
+  const timezone = (profileRes!.results as { timezone: string }[])[0]?.timezone ?? DEFAULT_SETTINGS.timezone;
+  const today = localDate(now, timezone);
 
+  let st: State | null = row
+    ? { date: row.date, tableIdx: row.table_idx, cursor: row.cursor, progress: JSON.parse(row.progress), startedAt: row.started_at, doneAt: row.done_at }
+    : null;
+  if (!st || st.doneAt !== null) {
+    if (st && st.date === today) return true;
+    st = { date: today, tableIdx: 0, cursor: null, progress: {}, startedAt: now.getTime(), doneAt: null };
+  }
+
+  const plan: { table: string; stmt: D1PreparedStatement; size: number }[] = [];
+  for (let i = st.tableIdx; i < USER_TABLES.length && plan.length < PAGES_PER_RUN; i++) {
+    const table = USER_TABLES[i]!;
+    plan.push({ table, ...pageStatement(d1, table, i === st.tableIdx ? st.cursor ?? undefined : undefined) });
+  }
+  const pages = await d1.batch<ExportRow>(plan.map((p) => p.stmt));
+  for (const [k, p] of plan.entries()) {
+    const page = toPage(pages[k]!.results, p.size);
+    const prog = (st.progress[p.table] ??= { rows: 0, chunks: [] });
+    if (page.rows.length) {
+      const key = `${setPrefix(st.date)}${p.table}-${prog.chunks.length}.json`;
+      await bucket.put(key, JSON.stringify({ version: EXPORT_VERSION, table: p.table, rows: page.rows }), json);
+      prog.rows += page.rows.length;
+      prog.chunks.push(key);
+    }
+    // Later tables' pages in this batch are discarded once a table still has more pages; they are re-read next run.
+    if (page.nextCursor) {
+      st.cursor = page.nextCursor;
+      break;
+    }
+    st.tableIdx++;
+    st.cursor = null;
+  }
+
+  const done = st.tableIdx >= USER_TABLES.length;
+  if (done) {
+    const manifest: BackupManifest = {
+      version: EXPORT_VERSION,
+      date: st.date,
+      startedAt: new Date(st.startedAt).toISOString(),
+      completedAt: now.toISOString(),
+      tables: Object.fromEntries(USER_TABLES.map((t) => [t, st.progress[t] ?? { rows: 0, chunks: [] }])),
+    };
+    await bucket.put(`${setPrefix(st.date)}manifest.json`, JSON.stringify(manifest), json);
+    st.doneAt = now.getTime();
+  }
+  await d1.prepare(`
+    INSERT INTO backup_state (id, date, table_idx, cursor, progress, started_at, done_at) VALUES ('current', ?1, ?2, ?3, ?4, ?5, ?6)
+    ON CONFLICT(id) DO UPDATE SET date = excluded.date, table_idx = excluded.table_idx, cursor = excluded.cursor,
+      progress = excluded.progress, started_at = excluded.started_at, done_at = excluded.done_at`)
+    .bind(st.date, st.tableIdx, st.cursor, JSON.stringify(st.progress), st.startedAt, st.doneAt).run();
+  if (done) await pruneBackups(bucket);
+  return done;
+}
+
+async function listAll(bucket: R2Bucket, options: R2ListOptions): Promise<{ keys: string[]; prefixes: string[] }> {
   const keys: string[] = [];
+  const prefixes: string[] = [];
   let cursor: string | undefined;
   do {
-    const listed = await bucket.list({ prefix: BACKUP_PREFIX, cursor });
-    keys.push(...listed.objects.map((o) => o.key));
-    cursor = listed.truncated ? listed.cursor : undefined;
+    const l = await bucket.list({ ...options, cursor });
+    keys.push(...l.objects.map((o) => o.key));
+    prefixes.push(...l.delimitedPrefixes);
+    cursor = l.truncated ? l.cursor : undefined;
   } while (cursor);
-  // Dates in the key sort chronologically.
-  const stale = keys.sort().slice(0, Math.max(0, keys.length - KEEP_BACKUPS));
-  if (stale.length) await bucket.delete(stale);
+  return { keys, prefixes };
+}
+
+/** Keeps the newest 14 complete sets (with a manifest); every set older than the oldest kept one is deleted. */
+export async function pruneBackups(bucket: R2Bucket): Promise<void> {
+  const { prefixes } = await listAll(bucket, { prefix: BACKUP_ROOT, delimiter: "/" });
+  const sets = prefixes.sort();
+  const complete: string[] = [];
+  for (const set of sets) if (await bucket.head(`${set}manifest.json`)) complete.push(set);
+  if (complete.length <= KEEP_BACKUPS) return;
+  const oldestKept = complete[complete.length - KEEP_BACKUPS]!;
+  for (const set of sets.filter((s) => s < oldestKept)) {
+    const { keys } = await listAll(bucket, { prefix: set });
+    for (let i = 0; i < keys.length; i += 1000) await bucket.delete(keys.slice(i, i + 1000));
+  }
 }
 
 /**
- * Cron entry point. The snapshot runs first so the day's backup includes it; each step is isolated so one
- * failing does not skip the other.
+ * Cron entry point: the skill snapshot (idempotent, so only the first run of the local day writes) and one backup
+ * step. Every step runs; failures are rethrown together so they show up in the Workers cron dashboard.
  */
 export async function runDaily(env: Env, now: Date): Promise<void> {
-  const steps: [string, () => Promise<void>][] = [
-    ["skill snapshot", () => snapshotSkillEstimates(env, now)],
-    ["backup", () => runBackup(env, now)],
-  ];
-  for (const [name, step] of steps) {
+  const errors: unknown[] = [];
+  for (const step of [() => snapshotSkillEstimates(env, now), () => runBackup(env, now)]) {
     try {
       await step();
     } catch (err) {
-      console.error(`daily ${name} failed`, err);
+      errors.push(err);
     }
   }
+  if (errors.length) throw new AggregateError(errors, "daily job failed");
 }

@@ -19,7 +19,7 @@ function setup() {
     const method = init?.method ?? "GET";
     calls.push({ method, url, body: init?.body as string | undefined });
     if (url === "/api/settings") return new Response(JSON.stringify({ ...settings, ...(init?.body ? JSON.parse(String(init.body)) : {}) }), { status: 200 });
-    if (url === "/api/import") return new Response(JSON.stringify({ imported: 1 }), { status: 200 });
+    if (url === "/api/import") return new Response(JSON.stringify({ imported: 1, skipped: 0 }), { status: 200 });
     return new Response("{}", { status: 404 });
   });
   render(

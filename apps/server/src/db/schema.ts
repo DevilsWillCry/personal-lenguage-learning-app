@@ -346,3 +346,18 @@ export const loginAttempts = sqliteTable("login_attempts", {
   at: ts("at").notNull().$defaultFn(() => new Date()),
   ok: bool("ok").notNull(),
 }, (t) => [index("login_attempts_at_idx").on(t.at)]);
+
+/**
+ * Progress of the chunked R2 backup (single row, id `current`). A set started on `date` continues across cron
+ * runs (and nights) until every user table is written; `done_at` marks it complete.
+ */
+export const backupState = sqliteTable("backup_state", {
+  id: text("id").primaryKey(),
+  date: text("date").notNull(),
+  tableIdx: integer("table_idx").notNull().default(0),
+  cursor: text("cursor"),
+  /** JSON: per-table `{ rows, chunks: string[] }` written so far. */
+  progress: text("progress", { mode: "json" }).notNull(),
+  startedAt: ts("started_at").notNull(),
+  doneAt: ts("done_at"),
+});

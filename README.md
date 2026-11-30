@@ -18,13 +18,19 @@ pnpm --filter web build
 
 ## Data, export and backups
 
+- **Authoritative backups:** `pnpm backup:pull` downloads a full SQL dump of the remote D1 database to
+  `backups/lla-YYYY-MM-DD.sql` (gitignored), and D1 Time Travel restores the database to any point in the last 7 days.
 - **Settings → Export data** downloads `lla-export-YYYY-MM-DD.json` (all user tables; seed content is not included).
-  **Import data** restores such a file (`INSERT OR REPLACE`, it overwrites rows with the same id). Load the seed first
-  (`pnpm seed` / `pnpm seed:remote`): user rows can point at seeded grammar topics, exercises and readings.
-- `pnpm backup:pull` downloads a full SQL dump of the remote D1 database to `backups/lla-YYYY-MM-DD.sql` (gitignored).
-- D1 Time Travel restores the database to any point in the last 7 days.
-- A daily cron (03:00 UTC) snapshots the skill estimates and writes the export JSON to R2 as
-  `backups/app-YYYY-MM-DD.json`, keeping the newest 14. **R2 is not enabled by default** (it needs a card on the
-  Cloudflare account): the `BACKUPS` binding is commented out in `apps/server/wrangler.jsonc` and, without it, the
-  cron only logs that the backup was skipped. To enable it: `pnpm --filter server exec wrangler r2 bucket create lla-backups`
-  and uncomment `r2_buckets`.
+  **Import data** merges such a file into the database; it never deletes anything:
+  - a row with the same id is overwritten by the version in the file; rows created after the export are kept;
+  - a row that clashes with a different existing entry (same word, same card, ...) is skipped, except defaults
+    such as the skill estimates a fresh database creates, which the imported rows replace; the profile is replaced;
+  - rows whose parent is missing are skipped, so load the seed first (`pnpm seed` / `pnpm seed:remote`): user rows
+    can point at seeded grammar topics, exercises and readings. The result reports imported and skipped rows.
+- **Automatic copy:** a cron every 10 minutes from 03:00 to 03:50 UTC snapshots the skill estimates (once per day)
+  and writes the export to R2 in chunks, a few pages per run, as `backups/YYYY-MM-DD/<table>-<n>.json`.
+  `manifest.json` is written last and marks a complete set. A large database may take several nights.
+  The newest 14 complete sets are kept. The chunks are read over a period of time, so a set is not a point-in-time
+  snapshot. **R2 is not enabled by default** (it needs a card on the Cloudflare account): the `BACKUPS` binding is
+  commented out in `apps/server/wrangler.jsonc` and, without it, the cron only takes the snapshot. To enable it:
+  `pnpm --filter server exec wrangler r2 bucket create lla-backups` and uncomment `r2_buckets`.
