@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GRAMMAR_CATEGORIES, SKILLS } from "../src/enums";
-import { ERROR_TAGS } from "../src/errorTags";
+import { ERROR_TAGS, type ErrorTag } from "../src/errorTags";
 
 const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const SEED_COMPARISONS = [
@@ -8,7 +8,17 @@ const SEED_COMPARISONS = [
   "present-perfect-vs-past-simple", "make-vs-let", "say-vs-tell", "will-vs-going-to", "used-to-vs-would",
 ];
 
+/** Type-level check: optional fields must be readable for any ErrorTag. */
+function slugOf(tag: ErrorTag): string | undefined {
+  return ERROR_TAGS[tag].grammarTopicSlug ?? ERROR_TAGS[tag].comparisonSlug;
+}
+
 describe("ERROR_TAGS", () => {
+  it("exposes optional slugs for any tag", () => {
+    expect(slugOf("vocab.false_friend")).toBeUndefined();
+    expect(slugOf("grammar.articles.article_usage")).toBe("articles");
+  });
+
   const entries = Object.entries(ERROR_TAGS);
 
   it("has a tag for every grammar category", () => {

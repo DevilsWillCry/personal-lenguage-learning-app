@@ -8,7 +8,7 @@ export type ErrorTagInfo = {
 };
 
 /** Controlled error taxonomy. Grammar keys: grammar.<category_snake_case>.<name>. */
-export const ERROR_TAGS = {
+const TAGS = {
   "grammar.verb_tenses.present_perfect_vs_past": { skill: "grammar", labelEs: "Present perfect vs pasado simple", grammarTopicSlug: "present-perfect-vs-past-simple", comparisonSlug: "present-perfect-vs-past-simple" },
   "grammar.verb_tenses.since_vs_for": { skill: "grammar", labelEs: "Since vs for", grammarTopicSlug: "present-perfect-vs-past-simple", comparisonSlug: "since-vs-for" },
   "grammar.verb_tenses.used_to_vs_would": { skill: "grammar", labelEs: "Used to vs would (hábitos pasados)", grammarTopicSlug: "used-to-and-would", comparisonSlug: "used-to-vs-would" },
@@ -40,4 +40,6 @@ export const ERROR_TAGS = {
   "reading.comprehension": { skill: "reading", labelEs: "Error de comprensión lectora" },
 } as const satisfies Record<string, ErrorTagInfo>;
 
-export type ErrorTag = keyof typeof ERROR_TAGS;
+export type ErrorTag = keyof typeof TAGS;
+
+export const ERROR_TAGS: Record<ErrorTag, ErrorTagInfo> = TAGS;
