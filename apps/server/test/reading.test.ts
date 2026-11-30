@@ -70,6 +70,12 @@ describe("readings API", () => {
     expect(await res.json()).toEqual({ message: "Text too long (max 60,000 characters)" });
   });
 
+  it("rejects an oversized raw request body with 413 before parsing it", async () => {
+    const res = await call("/api/readings", { method: "POST", body: "x".repeat(600_000) });
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ message: "Text too long (max 60,000 characters)" });
+  });
+
   it("stores HTML as plain text", async () => {
     const res = await post("/api/readings", { title: "Html", topic: "Science", body: "<img src=x onerror=alert(1)>" });
     expect(res.status).toBe(201);
@@ -137,6 +143,24 @@ describe("POST /api/exercises/:id/attempt", () => {
     expect(row).toEqual({ v: "i-find", c: 1 });
   });
 
+  it("a correct cloze after an earlier attempt is not a verified use (the answer was revealed)", async () => {
+    await saveFromReading("i-find", "find", "The team found a bug.");
+    const a = (await (await call(`/api/readings/${encodeURIComponent(READING)}/activities`)).json()) as Activities;
+    const id = encodeURIComponent(a.clozes[0]!.id);
+    const wrong = (await (await post(`/api/exercises/${id}/attempt`, { response: "find" })).json()) as { correctAnswer: string };
+    expect(wrong.correctAnswer).toBe("found");
+    expect(await (await post(`/api/exercises/${id}/attempt`, { response: wrong.correctAnswer })).json()).toMatchObject({ isCorrect: true });
+    expect(await count("SELECT COUNT(*) n FROM exercise_attempts WHERE verified_use_item_id IS NOT NULL")).toBe(0);
+  });
+
+  it("re-requesting activities keeps an existing cloze unchanged", async () => {
+    await saveFromReading("i-find", "find", "The team found a bug.");
+    await call(`/api/readings/${encodeURIComponent(READING)}/activities`);
+    await env.DB.prepare("UPDATE exercises SET prompt = '{\"text\":\"kept\",\"kind\":\"cloze\"}' WHERE type = 'cloze'").run();
+    const a = (await (await call(`/api/readings/${encodeURIComponent(READING)}/activities`)).json()) as Activities;
+    expect(a.clozes[0]!.text).toBe("kept");
+  });
+
   it("a wrong cloze does not record a verified use", async () => {
     await saveFromReading("i-find", "find", "The team found a bug.");
     const a = (await (await call(`/api/readings/${encodeURIComponent(READING)}/activities`)).json()) as Activities;
@@ -159,6 +183,20 @@ describe("POST /api/exercises/:id/attempt", () => {
     expect(await res.json()).toMatchObject({ isCorrect: true });
     expect(await count("SELECT COUNT(*) n FROM error_events")).toBe(0);
     expect(await count("SELECT score n FROM skill_estimates WHERE skill = 'reading'")).toBeGreaterThan(50);
+  });
+
+  it("an exercise without a CEFR level does not move the skill score", async () => {
+    await call("/api/profile");
+    await env.DB.prepare("INSERT INTO exercises (id, type, target_type, target_id, cefr, prompt, answer, origin, validated, created_at) VALUES ('ex-nocefr', 'comprehension_q', 'reading', ?, NULL, '{\"text\":\"Q?\",\"options\":[\"a\",\"b\"]}', '{\"accepted\":[\"a\"]}', 'seed', 1, 0)")
+      .bind(READING).run();
+    expect(await (await post("/api/exercises/ex-nocefr/attempt", { response: "b" })).json()).toMatchObject({ isCorrect: false });
+    expect(await count("SELECT score n FROM skill_estimates WHERE skill = 'reading'")).toBe(50);
+    await env.DB.prepare("DELETE FROM exercises WHERE id = 'ex-nocefr'").run();
+  });
+
+  it("rejects an oversized attempt body with 413", async () => {
+    const res = await call(`/api/exercises/${encodeURIComponent(`exercise:${READING}:q1`)}/attempt`, { method: "POST", body: "x".repeat(70_000) });
+    expect(res.status).toBe(413);
   });
 
   it("an open answer is stored self-assessed with is_correct null", async () => {

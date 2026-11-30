@@ -1,5 +1,6 @@
 import { Hono } from "hono";
-import { and, asc, eq, gte, inArray, lt, lte, type SQL } from "drizzle-orm";
+import { bodyLimit } from "hono/body-limit";
+import { and, asc, eq, gte, inArray, lt, lte, sql, type SQL } from "drizzle-orm";
 import {
   difficultyOf, lemmatize, MAX_READING_CHARS, READING_LENGTHS, ReadingInput, ReadingListQuery, ReadingProgressInput,
   tokenize, type ActivityExercise, type ItemStatus, type ReadingActivities, type ReadingDetail, type ReadingSummary,
@@ -55,11 +56,16 @@ readingRoutes.get("/", async (c) => {
   return c.json(rows.map(({ r, status }) => summary(r, status)));
 });
 
-readingRoutes.post("/", async (c) => {
+const TOO_LONG = { message: "Text too long (max 60,000 characters)" };
+/** Raw request cap: room for 60,000 characters JSON-escaped (up to ~6 bytes each in UTF-8/escapes), far below Worker limits. */
+const READING_BODY_BYTES = 512 * 1024;
+const SMALL_BODY_BYTES = 64 * 1024;
+
+readingRoutes.post("/", bodyLimit({ maxSize: READING_BODY_BYTES, onError: (c) => c.json(TOO_LONG, 413) }), async (c) => {
   const body = await c.req.json().catch(() => undefined);
   // Checked before validation so an oversized paste gets its own status and message.
   if (typeof (body as { body?: unknown } | undefined)?.body === "string" && (body as { body: string }).body.length > MAX_READING_CHARS) {
-    return c.json({ message: "Text too long (max 60,000 characters)" }, 413);
+    return c.json(TOO_LONG, 413);
   }
   const parsed = ReadingInput.safeParse(body);
   if (!parsed.success) return c.json({ message: "Invalid input", issues: parsed.error.issues }, 400);
@@ -84,13 +90,15 @@ readingRoutes.get("/:id", async (c) => {
   const d = db(c);
   const r = await findReading(d, c.req.param("id"));
   if (!r) return c.json({ message: "Reading not found" }, 404);
+  const inText = [...new Set(tokenize(r.body).filter((t) => t.isWord).map((t) => lemmatize(t.text)))];
+  // The lemma set goes in as one JSON parameter (D1 allows 100 bound params): only matching items are read.
   const [[progress], items] = await d.batch([
     d.select().from(readingProgress).where(eq(readingProgress.readingId, r.id)).limit(1),
-    d.select({ lemma: lexicalItems.lemma, status: lexicalItems.status }).from(lexicalItems),
+    d.select({ lemma: lexicalItems.lemma, status: lexicalItems.status }).from(lexicalItems)
+      .where(sql`${lexicalItems.lemma} IN (SELECT value FROM json_each(${JSON.stringify(inText)}))`),
   ]);
-  const inText = new Set(tokenize(r.body).filter((t) => t.isWord).map((t) => lemmatize(t.text)));
   const knownLemmas: Record<string, ItemStatus> = {};
-  for (const it of items) if (inText.has(it.lemma)) knownLemmas[it.lemma] = it.status;
+  for (const it of items) knownLemmas[it.lemma] = it.status;
   const body: ReadingDetail = {
     reading: {
       ...summary(r, progress?.status), body: r.body, pedagogicalGoal: r.pedagogicalGoal, sourceUrl: r.sourceUrl,
@@ -102,7 +110,7 @@ readingRoutes.get("/:id", async (c) => {
   return c.json(body);
 });
 
-readingRoutes.put("/:id/progress", async (c) => {
+readingRoutes.put("/:id/progress", bodyLimit({ maxSize: SMALL_BODY_BYTES, onError: (c) => c.json({ message: "Request body too large" }, 413) }), async (c) => {
   const parsed = ReadingProgressInput.safeParse(await c.req.json().catch(() => undefined));
   if (!parsed.success) return c.json({ message: "Invalid input", issues: parsed.error.issues }, 400);
   const d = db(c);
@@ -146,16 +154,14 @@ readingRoutes.get("/:id/activities", async (c) => {
       id: summaryId(r.id), type: "open_q", targetType: "reading", targetId: r.id, cefr: r.cefr,
       prompt: { text: SUMMARY_PROMPT, kind: "summary" }, answer: { accepted: [] }, origin: "template", validated: true,
     }).onConflictDoNothing(),
-    ...clozes.map((cz) => {
-      const values = {
+    // Never rewritten once created: attempts point at the exercise as it was answered.
+    ...clozes.map((cz) =>
+      d.insert(exercises).values({
+        id: clozeId(r.id, cz.itemId), type: "cloze", targetType: "reading", targetId: r.id, cefr: r.cefr,
         prompt: { text: cz.blanked, kind: "cloze" },
         answer: { accepted: cz.accepted, itemId: cz.itemId, explanation: `From the text: "${cz.sentence}"` },
-      };
-      return d.insert(exercises).values({
-        id: clozeId(r.id, cz.itemId), type: "cloze", targetType: "reading", targetId: r.id, cefr: r.cefr,
-        ...values, origin: "template", validated: true,
-      }).onConflictDoUpdate({ target: exercises.id, set: values });
-    }),
+        origin: "template", validated: true,
+      }).onConflictDoNothing()),
   ];
   await d.batch(template as [(typeof template)[number], ...typeof template]);
 

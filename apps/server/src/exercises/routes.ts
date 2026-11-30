@@ -1,5 +1,6 @@
 import { Hono } from "hono";
-import { eq } from "drizzle-orm";
+import { bodyLimit } from "hono/body-limit";
+import { eq, sql } from "drizzle-orm";
 import {
   ERROR_TAGS, ExerciseAttemptInput, gradeTypedAnswer, normalizeAnswer, type AttemptResult, type ErrorTag, type Skill,
 } from "@lla/shared";
@@ -36,7 +37,9 @@ export function gradeExercise(e: ExerciseRow, response: string): boolean | null 
   return gradeTypedAnswer(accepted, response).correct;
 }
 
-exerciseRoutes.post("/:id/attempt", async (c) => {
+const MAX_ATTEMPT_BYTES = 64 * 1024;
+
+exerciseRoutes.post("/:id/attempt", bodyLimit({ maxSize: MAX_ATTEMPT_BYTES, onError: (c) => c.json({ message: "Request body too large" }, 413) }), async (c) => {
   const parsed = ExerciseAttemptInput.safeParse(await c.req.json().catch(() => undefined));
   if (!parsed.success) return c.json({ message: "Invalid input", issues: parsed.error.issues }, 400);
   const { response, selfRating } = parsed.data;
@@ -49,11 +52,15 @@ exerciseRoutes.post("/:id/attempt", async (c) => {
   const skill = SKILL_BY_TARGET[ex.targetType];
   const now = new Date();
 
-  // A correct auto-graded answer on an item's cloze is a verified use (spec 7.2), if the item still exists.
+  // A verified use (spec 7.2): the first attempt at an item's cloze is correct and the item still exists. Any earlier
+  // attempt disqualifies it, since a wrong answer reveals the correct one.
   let verifiedItemId: string | null = null;
   if (isCorrect && answer.itemId) {
-    const [item] = await db.select({ id: lexicalItems.id }).from(lexicalItems).where(eq(lexicalItems.id, answer.itemId)).limit(1);
-    verifiedItemId = item?.id ?? null;
+    const [[item], [prior]] = await db.batch([
+      db.select({ id: lexicalItems.id }).from(lexicalItems).where(eq(lexicalItems.id, answer.itemId)).limit(1),
+      db.select({ n: sql<number>`count(*)` }).from(exerciseAttempts).where(eq(exerciseAttempts.exerciseId, ex.id)),
+    ]);
+    verifiedItemId = item && !prior?.n ? item.id : null;
   }
 
   const [, , estimates] = await db.batch([
@@ -67,9 +74,10 @@ exerciseRoutes.post("/:id/attempt", async (c) => {
       exerciseId: ex.id, response, isCorrect, selfRating: selfRating ?? null, verifiedUseItemId: verifiedItemId,
     }),
   ];
-  if (isCorrect !== null) {
-    // Activities nudge the score only; the band and its provenance change only through an assessment.
-    const next = updateSkillScore(prev, isCorrect ? 1 : 0, ex.cefr ?? prev.cefr);
+  if (isCorrect !== null && ex.cefr) {
+    // Only items of known CEFR level adjust the estimate (spec 7.3); activities nudge the score only, the band and
+    // its provenance change only through an assessment.
+    const next = updateSkillScore(prev, isCorrect ? 1 : 0, ex.cefr);
     writes.push(db.update(skillEstimates).set({ score: Math.round(next.score), updatedAt: now }).where(eq(skillEstimates.skill, skill)));
   }
   const tag = answer.errorTag;
