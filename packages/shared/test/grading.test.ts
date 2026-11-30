@@ -20,6 +20,19 @@ describe("gradeTypedAnswer", () => {
   it("treats contraction and expansion as equal", () => {
     expect(gradeTypedAnswer(["don't"], "do not").correct).toBe(true);
   });
+  it("expands modal + 've contractions", () => {
+    for (const m of ["would", "could", "should", "might", "must"]) {
+      expect(normalizeAnswer(`${m}'ve done`)).toBe(`${m} have done`);
+      expect(gradeTypedAnswer([`${m} have done`], `${m}'ve done`).correct).toBe(true);
+      expect(gradeTypedAnswer([`${m}'ve done`], `${m} have done`).correct).toBe(true);
+    }
+    expect(gradeTypedAnswer(["we would have detected"], "we'd have detected").correct).toBe(true);
+    expect(gradeTypedAnswer(["we would have detected"], "we wouldve detected").correct).toBe(true);
+  });
+  it("does not accept 'would of' for 'would have'", () => {
+    expect(gradeTypedAnswer(["would have detected"], "would of detected").correct).toBe(false);
+    expect(gradeTypedAnswer(["should have written"], "should of written").correct).toBe(false);
+  });
   it("accepts contractions typed without the apostrophe", () => {
     expect(gradeTypedAnswer(["don't"], "dont")).toEqual({ correct: true, suggested: "good" });
     expect(gradeTypedAnswer(["I'm here"], "im here").correct).toBe(true);

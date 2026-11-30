@@ -67,7 +67,7 @@ exercises:
       text: "The release was rolled back _____ a configuration error."
       instruction: "Cause + noun."
     answer:
-      accepted: ["because of", "due to", "owing to"]
+      accepted: ["because of", "due to", "owing to", "as a result of"]
       explanation: "Because of / due to + sustantivo. 'Because' solo iría seguido de sujeto + verbo."
     errorTag: grammar.connectors.connector_choice
   - id: cn-4
@@ -148,8 +148,8 @@ exercises:
       text: "After two weeks of debugging, we _____ found the root cause."
       instruction: "Adverb meaning 'al final, tras mucho tiempo' (careful with false friends)."
     answer:
-      accepted: ["finally", "eventually"]
-      explanation: "Eventually = al final, tras un proceso largo (no significa 'eventualmente'). Finally también es correcto."
+      accepted: ["finally", "eventually", "ultimately"]
+      explanation: "Eventually = al final, tras un proceso largo (no significa 'eventualmente'). Finally y ultimately también son correctos."
     errorTag: grammar.connectors.connector_choice
 ---
 ## Explanation

@@ -116,9 +116,9 @@ exercises:
     type: transform
     prompt:
       text: "Someone deleted the production branch."
-      instruction: "Rewrite in the passive. Don't mention the agent."
+      instruction: "Rewrite in the passive, past simple. Don't mention the agent."
     answer:
-      accepted: ["The production branch was deleted."]
+      accepted: ["The production branch was deleted.", "The production branch got deleted."]
       explanation: "Cuando no sabemos o no importa quién lo hizo, usamos la pasiva sin 'by'."
     errorTag: grammar.passive_voice.passive_form
   - id: pv-10

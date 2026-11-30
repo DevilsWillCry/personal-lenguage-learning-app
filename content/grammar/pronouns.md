@@ -142,7 +142,7 @@ exercises:
       text: "It has a lot of tests in this repo."
       instruction: "Correct the sentence ('Hay muchos tests en este repo')."
     answer:
-      accepted: ["There are a lot of tests in this repo."]
+      accepted: ["There are a lot of tests in this repo.", "There are lots of tests in this repo.", "There are many tests in this repo.", "There are plenty of tests in this repo."]
       explanation: "'Hay' no es 'it has': there is / there are."
     errorTag: grammar.pronouns.there_is_vs_it_is
 ---

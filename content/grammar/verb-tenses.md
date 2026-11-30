@@ -112,7 +112,7 @@ exercises:
   - id: vt-8
     type: cloze
     prompt:
-      text: "I decided it last week: I _____ this module next sprint."
+      text: "We've already made the decision: I _____ this module next sprint."
       instruction: "Complete with the correct form of 'refactor'. It's a plan made before speaking."
     answer:
       accepted: ["am going to refactor", "'m going to refactor", "am refactoring", "'m refactoring"]
@@ -124,7 +124,7 @@ exercises:
       text: "We deployed manually every Friday (but we don't anymore)."
       instruction: "Rewrite the sentence with 'used to'."
     answer:
-      accepted: ["We used to deploy manually every Friday."]
+      accepted: ["We used to deploy manually every Friday.", "We used to manually deploy every Friday.", "Every Friday we used to deploy manually.", "Every Friday we used to manually deploy."]
       explanation: "Hábito pasado que ya no ocurre: used to + infinitivo. En negativa y en pregunta pierde la -d: didn't use to, did you use to?"
     errorTag: grammar.verb_tenses.used_to_vs_would
   - id: vt-10

@@ -97,7 +97,7 @@ exercises:
       text: "We _____ tests before refactoring. It was a mistake not to."
       instruction: "Criticism of the past: modal + have + participle of 'write'."
     answer:
-      accepted: ["should have written", "should've written", "ought to have written"]
+      accepted: ["should have written", "ought to have written"]
       explanation: "Crítica o arrepentimiento sobre el pasado: should have + participio (deberíamos haber escrito)."
     errorTag: grammar.modal_verbs.modal_form
   - id: mv-7

@@ -139,8 +139,8 @@ exercises:
       text: "I'll _____ the client tomorrow to confirm the details."
       instruction: "Three-word phrasal verb meaning 'contact again to continue a conversation'."
     answer:
-      accepted: ["follow up with"]
-      explanation: "Follow up with someone / follow up on something = hacer seguimiento."
+      accepted: ["follow up with", "get back to"]
+      explanation: "Follow up with someone / follow up on something = hacer seguimiento. 'Get back to someone' (volver a contactar, responder más tarde) también encaja."
     errorTag: grammar.phrasal_verbs.phrasal_verb_usage
   - id: ph-12
     type: transform
