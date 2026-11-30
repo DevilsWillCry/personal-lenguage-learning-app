@@ -8,3 +8,5 @@ export type AiCapabilities = {
   pronunciation: boolean;
 };
 export * from "./grading";
+export * from "./text/index";
+export * from "./schemas/vocab";

@@ -193,6 +193,7 @@ export const srsCards = sqliteTable("srs_cards", {
   difficulty: real("difficulty").notNull().default(0),
   elapsedDays: integer("elapsed_days").notNull().default(0),
   scheduledDays: integer("scheduled_days").notNull().default(0),
+  learningSteps: integer("learning_steps").notNull().default(0),
   reps: integer("reps").notNull().default(0),
   lapses: integer("lapses").notNull().default(0),
   state: integer("state").notNull().default(0),

@@ -1,0 +1,27 @@
+import type { ErrorTag, Skill } from "@lla/shared";
+import type { DB } from "../db/client";
+import { errorEvents } from "../db/schema";
+
+export type ErrorInput = {
+  skill: Skill;
+  errorTag: ErrorTag;
+  targetType?: string;
+  targetId?: string;
+  sourceType: string;
+  sourceId: string;
+  snippet: string;
+  correction?: string;
+};
+
+export async function recordError(db: DB, e: ErrorInput): Promise<void> {
+  await db.insert(errorEvents).values({
+    skill: e.skill,
+    errorTag: e.errorTag,
+    targetType: e.targetType ?? null,
+    targetId: e.targetId ?? null,
+    sourceType: e.sourceType,
+    sourceId: e.sourceId,
+    snippet: e.snippet,
+    correction: e.correction ?? null,
+  });
+}
