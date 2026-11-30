@@ -10,6 +10,10 @@ import { AddText } from "./pages/library/AddText";
 import { Library } from "./pages/library/Library";
 import { PostReading } from "./pages/library/PostReading";
 import { Reader } from "./pages/library/Reader";
+import { Compare } from "./pages/learn/Compare";
+import { CompareIndex } from "./pages/learn/CompareIndex";
+import { GrammarIndex } from "./pages/learn/GrammarIndex";
+import { GrammarTopic } from "./pages/learn/GrammarTopic";
 import { ReviewSession } from "./pages/practice/ReviewSession";
 import { VocabCard } from "./pages/vocab/VocabCard";
 import { VocabEditor } from "./pages/vocab/VocabEditor";
@@ -49,7 +53,10 @@ export function App() {
             <AppShell>
               <Routes>
                 <Route path="/" element={<OffersAssessment title="Dashboard" />} />
-                <Route path="/learn" element={<Placeholder title="Learn" />} />
+                <Route path="/learn" element={<GrammarIndex />} />
+                <Route path="/learn/grammar/:slug" element={<GrammarTopic />} />
+                <Route path="/learn/compare" element={<CompareIndex />} />
+                <Route path="/learn/compare/:slug" element={<Compare />} />
                 <Route path="/practice" element={<Practice />} />
                 <Route path="/practice/reviews" element={<ReviewSession />} />
                 <Route path="/library" element={<Library />} />

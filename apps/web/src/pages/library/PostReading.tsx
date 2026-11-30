@@ -24,7 +24,7 @@ function Feedback({ result }: { result: { isCorrect: boolean | null; explanation
 }
 
 /** Auto-graded: multiple choice when the question has options, typed otherwise (also gap fills). */
-function GradedQuestion({ ex, label }: { ex: ActivityExercise; label: ReactNode }) {
+export function GradedQuestion({ ex, label }: { ex: Pick<ActivityExercise, "id" | "options">; label: ReactNode }) {
   const [answer, setAnswer] = useState("");
   const attempt = useAttempt(ex.id);
   const done = attempt.isSuccess;
@@ -59,7 +59,7 @@ function GradedQuestion({ ex, label }: { ex: ActivityExercise; label: ReactNode 
 }
 
 /** Open question or summary: saved and self-assessed with a visible rubric (AI correction comes in Phase 2). */
-function SelfAssessed({ ex, title }: { ex: ActivityExercise; title: string }) {
+export function SelfAssessed({ ex, title, rubric = RUBRIC }: { ex: Pick<ActivityExercise, "id" | "text">; title: string; rubric?: string[] }) {
   const [text, setText] = useState("");
   const [rating, setRating] = useState<Rating | null>(null);
   const attempt = useAttempt(ex.id);
@@ -73,7 +73,7 @@ function SelfAssessed({ ex, title }: { ex: ActivityExercise; title: string }) {
       <h4 className="font-medium">{title}</h4>
       <p>{ex.text}</p>
       <textarea aria-label={title} rows={5} disabled={done} value={text} onChange={(e) => setText(e.target.value)} className="rounded-md border border-line bg-surface px-3 py-2" />
-      <ul className="list-disc pl-5 text-sm opacity-80">{RUBRIC.map((r) => <li key={r}>{r}</li>)}</ul>
+      <ul className="list-disc pl-5 text-sm opacity-80">{rubric.map((r) => <li key={r}>{r}</li>)}</ul>
       <div role="group" aria-label="Rate your answer" className="flex flex-wrap gap-2">
         {RATINGS.map((r) => (
           <button
