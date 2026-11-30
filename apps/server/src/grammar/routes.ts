@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import {
   ContentSlug, GRAMMAR_CATEGORIES, GrammarListQuery, type ComparisonDetail, type ComparisonPair, type ComparisonSummary,
   type GrammarDetail, type GrammarExerciseView, type GrammarIndex,
@@ -15,9 +15,17 @@ import { newCardState } from "../domain/srs";
 export const grammarRoutes = new Hono<AppEnv>();
 export const comparisonRoutes = new Hono<AppEnv>();
 
-/** Attempts looked at for the accuracy indicator: bounded so the index stays one cheap query. */
-const RECENT_ATTEMPTS = 300;
+/** Accuracy looks at each topic's latest PER_TOPIC graded attempts, never older than ACCURACY_WINDOW_MS. */
 const PER_TOPIC = 10;
+const ACCURACY_WINDOW_MS = 30 * 24 * 3600 * 1000;
+/** `since` is a number computed here, never user input. */
+export const accuracySql = (since: number) => `
+  SELECT topic_id AS topicId, SUM(ok) AS correct, COUNT(*) AS n FROM (
+    SELECT e.target_id AS topic_id, a.is_correct AS ok,
+      ROW_NUMBER() OVER (PARTITION BY e.target_id ORDER BY a.created_at DESC) AS rn
+    FROM exercise_attempts a INDEXED BY exercise_attempts_created_idx JOIN exercises e ON e.id = a.exercise_id
+    WHERE a.created_at > ${Math.trunc(since)} AND a.is_correct IS NOT NULL AND e.target_type = 'topic'
+  ) WHERE rn <= ${PER_TOPIC} GROUP BY topic_id`;
 const bad = (c: { json: (b: unknown, s: 400) => Response }, issues: unknown) => c.json({ message: "Invalid input", issues }, 400);
 
 grammarRoutes.get("/", async (c) => {
@@ -26,21 +34,16 @@ grammarRoutes.get("/", async (c) => {
   const db = getDb(c.env);
   const where = [q.data.category && eq(grammarTopics.category, q.data.category), q.data.cefr && eq(grammarTopics.cefr, q.data.cefr)]
     .filter((x): x is NonNullable<typeof x> => !!x);
-  const [topics, cards, attempts] = await db.batch([
+  const since = Date.now() - ACCURACY_WINDOW_MS;
+  const [topics, cards] = await db.batch([
     db.select({ id: grammarTopics.id, slug: grammarTopics.slug, title: grammarTopics.title, category: grammarTopics.category, cefr: grammarTopics.cefr })
       .from(grammarTopics).where(and(...where)).orderBy(asc(grammarTopics.order), asc(grammarTopics.slug)),
     db.select({ topicId: srsCards.grammarTopicId }).from(srsCards).where(and(eq(srsCards.cardType, "grammar_cloze"), isNotNull(srsCards.grammarTopicId))),
-    db.select({ topicId: exercises.targetId, ok: exerciseAttempts.isCorrect })
-      .from(exerciseAttempts).innerJoin(exercises, eq(exercises.id, exerciseAttempts.exerciseId))
-      .where(and(eq(exercises.targetType, "topic"), isNotNull(exerciseAttempts.isCorrect)))
-      .orderBy(desc(exerciseAttempts.createdAt)).limit(RECENT_ATTEMPTS),
   ]);
+  // The created_at index bounds the scan to the window; ROW_NUMBER keeps a busy topic from crowding out the others.
+  const stats = await db.all<{ topicId: string; correct: number; n: number }>(sql.raw(accuracySql(since)));
   const inSrs = new Set(cards.map((r) => r.topicId));
-  const recent = new Map<string, boolean[]>();
-  for (const a of attempts) {
-    const list = recent.get(a.topicId) ?? [];
-    if (list.length < PER_TOPIC) recent.set(a.topicId, [...list, !!a.ok]);
-  }
+  const recent = new Map(stats.map((r) => [r.topicId, r.correct / r.n]));
   const body: GrammarIndex = {
     categories: GRAMMAR_CATEGORIES.flatMap((category) => {
       const rows = topics.filter((t) => t.category === category);
@@ -49,7 +52,7 @@ grammarRoutes.get("/", async (c) => {
         category,
         topics: rows.map((t) => {
           const r = recent.get(t.id);
-          return { slug: t.slug, title: t.title, cefr: t.cefr, inSrs: inSrs.has(t.id), accuracy: r?.length ? r.filter(Boolean).length / r.length : null };
+          return { slug: t.slug, title: t.title, cefr: t.cefr, inSrs: inSrs.has(t.id), accuracy: r ?? null };
         }),
       }];
     }),

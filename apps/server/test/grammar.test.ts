@@ -1,6 +1,7 @@
 import { env, SELF } from "cloudflare:test";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { GRAMMAR_CATEGORIES, type GrammarDetail, type GrammarIndex } from "@lla/shared";
+import { accuracySql } from "../src/grammar/routes";
 import { buildSeedStatements, type ContentFile } from "../src/seed/build";
 
 const BASE = "https://example.com";
@@ -127,6 +128,40 @@ describe("grammar exercise attempts (generic route)", () => {
   });
 });
 
+describe("recent accuracy window", () => {
+  async function insert(exId: string, ok: number, createdAt: number) {
+    await env.DB.prepare("INSERT INTO exercise_attempts (id, exercise_id, response, is_correct, created_at) VALUES (?, ?, 'x', ?, ?)")
+      .bind(crypto.randomUUID(), exId, ok, createdAt).run();
+  }
+  const accuracyOf = async (slug: string) =>
+    ((await (await call("/api/grammar")).json()) as GrammarIndex).categories.flatMap((c) => c.topics).find((t) => t.slug === slug)?.accuracy;
+
+  it("uses only the latest 10 attempts per topic and ignores attempts outside the window", async () => {
+    const d = (await (await call("/api/grammar/modal-verbs")).json()) as GrammarDetail;
+    const id = d.exercises[0]!.id;
+    const now = Date.now();
+    await insert(id, 1, now - 40 * 24 * 3600 * 1000); // too old: ignored
+    for (let i = 0; i < 10; i++) await insert(id, 0, now - 20 * 24 * 3600 * 1000 + i); // older, wrong
+    for (let i = 0; i < 10; i++) await insert(id, i < 5 ? 1 : 0, now - 1000 + i); // latest 10: 5 right
+    expect(await accuracyOf("modal-verbs")).toBe(0.5);
+  });
+
+  it("a busy topic does not crowd out another one", async () => {
+    const d = (await (await call("/api/grammar/modal-verbs")).json()) as GrammarDetail;
+    const other = (await (await call("/api/grammar/conditionals")).json()) as GrammarDetail;
+    const now = Date.now();
+    await insert(other.exercises[0]!.id, 1, now - 5 * 24 * 3600 * 1000);
+    for (let i = 0; i < 400; i++) await insert(d.exercises[0]!.id, 0, now - 1000 + i);
+    expect(await accuracyOf("conditionals")).toBe(1);
+    expect(await accuracyOf("modal-verbs")).toBe(0);
+  });
+
+  it("the accuracy query is served by the created_at index", async () => {
+    const plan = await env.DB.prepare(`EXPLAIN QUERY PLAN ${accuracySql(0)}`).all<{ detail: string }>();
+    expect(plan.results.map((r) => r.detail).join("\n")).toContain("exercise_attempts_created_idx");
+  });
+});
+
 describe("comparisons", () => {
   it("lists the comparisons", async () => {
     const list = (await (await call("/api/comparisons")).json()) as { slug: string; a: string; b: string }[];
@@ -150,6 +185,11 @@ describe("comparisons", () => {
 });
 
 describe("global body limit", () => {
+  it("keeps POST /api/readings exempt (a >64 KB (multibyte) body is accepted)", async () => {
+    const res = await post("/api/readings", { title: "Big", topic: "Science", body: "Café olé. ".repeat(6_000) });
+    expect(res.status).toBe(201);
+  });
+
   it("rejects a 70 KB write body with 413 on routes without their own limit", async () => {
     const res = await post("/api/vocab", { term: "x".repeat(70 * 1024) });
     expect(res.status).toBe(413);

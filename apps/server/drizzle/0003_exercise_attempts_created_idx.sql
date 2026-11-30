@@ -1,0 +1,1 @@
+CREATE INDEX `exercise_attempts_created_idx` ON `exercise_attempts` (`created_at`);
