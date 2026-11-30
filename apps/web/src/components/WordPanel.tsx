@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { lemmaKey, type SaveFromContextInput, type VocabItem, type VocabListItem } from "@lla/shared";
+import { lemmaKey, type SaveFromContextInput, type VocabItem } from "@lla/shared";
 import { Link } from "react-router-dom";
-import { api } from "../api/client";
+import { api, ApiError } from "../api/client";
 import { fetchDictionary, vocabKeys } from "../api/vocab";
 import { AudioButton } from "./AudioButton";
 
@@ -16,9 +16,12 @@ export function WordPanel({ term, sentence, source }: Props) {
   const own = useQuery({
     queryKey: ["vocab", "own", lemma],
     queryFn: async () => {
-      const hits = await api<VocabListItem[]>(`/api/vocab?q=${encodeURIComponent(lemma)}`);
-      const hit = hits.find((h) => h.lemma === lemma);
-      return hit ? api<VocabItem>(`/api/vocab/${hit.id}`) : null;
+      try {
+        return await api<VocabItem>(`/api/vocab/by-lemma/${encodeURIComponent(lemma)}`);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404) return null;
+        throw err;
+      }
     },
   });
   const dict = useQuery({

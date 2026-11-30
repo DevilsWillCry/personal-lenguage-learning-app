@@ -16,6 +16,8 @@ const E_STEMS = new Set([
   "provid", "decid", "includ", "requir", "ensur", "configur", "secur", "describ", "improv",
   "produc", "reduc", "introduc", "involv", "solv", "resolv", "receiv", "believ", "achiev",
 ]);
+/** Plurals whose base ends in -o or -s and takes -es. */
+const ES_STRIP = new Set(["potatoes", "tomatoes", "heroes", "echoes", "vetoes", "buses", "gases", "focuses", "bonuses"]);
 const DOUBLE_KEEP = new Set(["l", "s", "z", "f"]);
 
 /** Restores the consonant/"e" lost when stripping -ing/-ed. */
@@ -50,7 +52,8 @@ export function lemmatize(word: string): string {
     return stem.length >= 3 && VOWELS.test(stem) ? fixStem(stem) : w;
   }
   if (/(ss|us|is)$/.test(w)) return w;
-  if (/(ch|sh|x|z|s|o)es$/.test(w)) return w.slice(0, -2);
+  if (ES_STRIP.has(w) || /(ss|sh|x|zz)es$/.test(w)) return w.slice(0, -2);
+  if (/ches$/.test(w) && !/(ache|cache|niche|quiche|avalanche|panache)s$/.test(w)) return w.slice(0, -2);
   if (w.endsWith("s")) return w.slice(0, -1);
   return w;
 }

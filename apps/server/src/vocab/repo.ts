@@ -4,13 +4,12 @@ import {
   type DictionaryEntry, type ItemStatus, type LexicalItemInput, type SaveFromContextInput,
   type VocabItem, type VocabListItem,
 } from "@lla/shared";
-import { cardRowToState, cardStateToRow } from "../db/cards";
+import { cardStateToRow } from "../db/cards";
 import type { DB } from "../db/client";
 import {
   commonMistakes, examples, itemRelations, lexicalItems, profile, senses, srsCards,
 } from "../db/schema";
 import { newCardState } from "../domain/srs";
-import { isPending } from "../domain/mastery";
 
 const newId = () => crypto.randomUUID();
 const nil = <T>(v: T | undefined): T | null => v ?? null;
@@ -65,27 +64,22 @@ export async function listItems(db: DB, f: ListFilter, now: Date): Promise<Vocab
       sql`lower(${lexicalItems.lemma}) LIKE ${pat} ESCAPE '\\'`,
     ));
   }
-  const rows = await db.select().from(lexicalItems).where(conds.length ? and(...conds) : undefined).orderBy(asc(lexicalItems.term));
-  const pendingIds = await pendingItemIds(db, now);
-  const out = rows.map((r): VocabListItem => ({
+  const end = await dayEnd(db, now);
+  if (f.pending) conds.push(pendingExists(end));
+  const rows = await db
+    .select({ item: lexicalItems, pending: sql<number>`${pendingExists(end)}` })
+    .from(lexicalItems)
+    .where(conds.length ? and(...conds) : undefined)
+    .orderBy(asc(lexicalItems.term));
+  return rows.map(({ item: r, pending }): VocabListItem => ({
     id: r.id, term: r.term, lemma: r.lemma, kind: r.kind, pos: r.pos, ipa: r.ipa, cefr: r.cefr, status: r.status,
-    pending: pendingIds.has(r.id),
+    pending: !!pending,
   }));
-  return f.pending ? out.filter((i) => i.pending) : out;
 }
 
-async function pendingItemIds(db: DB, now: Date): Promise<Set<string>> {
-  const end = await dayEnd(db, now);
-  const cards = await db.select().from(srsCards).where(sql`${srsCards.itemId} IS NOT NULL AND ${srsCards.suspended} = 0`);
-  const byItem = new Map<string, ReturnType<typeof cardRowToState>[]>();
-  for (const c of cards) {
-    const list = byItem.get(c.itemId!) ?? [];
-    list.push(cardRowToState(c));
-    byItem.set(c.itemId!, list);
-  }
-  const ids = new Set<string>();
-  for (const [id, list] of byItem) if (isPending(list, end)) ids.add(id);
-  return ids;
+/** SQL predicate: item has a non-new, non-suspended card due before `end` (same semantics as `isPending`). */
+function pendingExists(end: Date) {
+  return sql`EXISTS (SELECT 1 FROM ${srsCards} WHERE ${srsCards.itemId} = ${lexicalItems.id} AND ${srsCards.suspended} = 0 AND ${srsCards.state} <> 0 AND ${srsCards.due} < ${end.getTime()})`;
 }
 
 export async function itemStats(db: DB, now: Date): Promise<Record<ItemStatus | "pending", number>> {
@@ -95,7 +89,12 @@ export async function itemStats(db: DB, now: Date): Promise<Record<ItemStatus | 
     .from(lexicalItems)
     .groupBy(lexicalItems.status);
   for (const r of rows) out[r.status] = Number(r.n);
-  out.pending = (await pendingItemIds(db, now)).size;
+  const end = await dayEnd(db, now);
+  const [p] = await db
+    .select({ n: sql<number>`count(*)` })
+    .from(lexicalItems)
+    .where(pendingExists(end));
+  out.pending = Number(p?.n ?? 0);
   return out;
 }
 

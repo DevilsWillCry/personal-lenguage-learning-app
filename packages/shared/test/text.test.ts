@@ -6,7 +6,9 @@ describe("lemmatize", () => {
     ["running", "run"], ["studies", "study"], ["went", "go"], ["better", "good"],
     ["deployed", "deploy"], ["deploying", "deploy"], ["boxes", "box"], ["cats", "cat"],
     ["studied", "study"], ["stopped", "stop"], ["making", "make"], ["used", "use"],
-    ["Gave", "give"], ["class", "class"], ["is", "be"], ["children", "child"],
+    ["Gave", "give"], ["uses", "use"], ["causes", "cause"], ["sizes", "size"], ["cases", "case"],
+    ["houses", "house"], ["responses", "response"], ["shoes", "shoe"], ["boxes", "box"], ["watches", "watch"],
+    ["classes", "class"], ["buzzes", "buzz"], ["goes", "go"], ["caches", "cache"], ["closes", "close"], ["buses", "bus"], ["class", "class"], ["is", "be"], ["children", "child"],
   ])("%s -> %s", (w, l) => expect(lemmatize(w)).toBe(l));
 
   it("lemmaKey lemmatizes each word", () => {

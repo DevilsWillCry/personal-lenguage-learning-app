@@ -44,6 +44,13 @@ vocabRoutes.post("/save-from-context", async (c) => {
   return c.json({ item: await getItem(db, id), created }, created ? 201 : 200);
 });
 
+vocabRoutes.get("/by-lemma/:lemma", async (c) => {
+  const db = getDb(c.env);
+  const row = await findByLemma(db, lemmaKey(decodeURIComponent(c.req.param("lemma"))));
+  const item = row ? await getItem(db, row.id) : null;
+  return item ? c.json(item) : c.json({ message: "Not found" }, 404);
+});
+
 vocabRoutes.get("/:id", async (c) => {
   const item = await getItem(getDb(c.env), c.req.param("id"));
   return item ? c.json(item) : c.json({ message: "Not found" }, 404);

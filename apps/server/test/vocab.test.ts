@@ -110,6 +110,16 @@ describe("vocab API", () => {
     expect(await count("SELECT COUNT(*) n FROM srs_cards")).toBe(2);
   });
 
+  it("save-from-context dedups use/uses and by-lemma finds it", async () => {
+    mockDictionary(404);
+    const post = (term: string) => call("/api/vocab/save-from-context", { method: "POST", ...json({ term, sentence: `I ${term} it.`, sourceType: "manual" }) });
+    await post("use");
+    expect(((await (await post("uses")).json()) as { created: boolean }).created).toBe(false);
+    expect(await count("SELECT COUNT(*) n FROM lexical_items")).toBe(1);
+    expect((await call("/api/vocab/by-lemma/uses")).status).toBe(200);
+    expect((await call("/api/vocab/by-lemma/nope")).status).toBe(404);
+  });
+
   it("save-from-context does not duplicate an identical example", async () => {
     mockDictionary(404);
     const body = { term: "deploy", sentence: "We deploy daily.", sourceType: "reading", sourceId: "r1" };
