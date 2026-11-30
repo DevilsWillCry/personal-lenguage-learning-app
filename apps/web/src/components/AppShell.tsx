@@ -3,40 +3,42 @@ import { NavLink } from "react-router-dom";
 import { useAiCapabilities } from "../api/client";
 import { currentTheme, setTheme, type Theme } from "../theme";
 
-type NavItem = { label: string; to: string; phase2?: boolean };
+// `short` is the compact label for the 7-slot bottom bar (must fit ~50px at 360px width).
+type NavItem = { label: string; short: string; to: string; phase2?: boolean };
 
 const NAV: NavItem[] = [
-  { label: "Dashboard", to: "/" },
-  { label: "Learn", to: "/learn" },
-  { label: "Practice", to: "/practice" },
-  { label: "Library", to: "/library" },
-  { label: "AI Tutor", to: "/tutor", phase2: true },
-  { label: "Progress", to: "/progress" },
-  { label: "Settings", to: "/settings" },
+  { label: "Dashboard", short: "Home", to: "/" },
+  { label: "Learn", short: "Learn", to: "/learn" },
+  { label: "Practice", short: "Practice", to: "/practice" },
+  { label: "Library", short: "Library", to: "/library" },
+  { label: "AI Tutor", short: "Tutor", to: "/tutor", phase2: true },
+  { label: "Progress", short: "Progress", to: "/progress" },
+  { label: "Settings", short: "Settings", to: "/settings" },
 ];
 
 function NavEntry({ item, bottom }: { item: NavItem; bottom: boolean }) {
   const layout = bottom
-    ? "flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[11px]"
+    ? "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 py-2 text-[10px] leading-tight"
     : "flex items-center justify-between rounded-md px-3 py-2 text-sm";
 
   if (item.phase2) {
     return (
       <span aria-disabled="true" className={`${layout} cursor-not-allowed opacity-50`}>
-        <span>{item.label}</span>
-        <span className="text-[10px] uppercase tracking-wide">Phase 2</span>
+        <span>{bottom ? item.short : item.label}</span>
+        <span className="text-[9px] uppercase tracking-wide md:text-[10px]">Phase 2</span>
       </span>
     );
   }
   return (
     <NavLink
       to={item.to}
+      aria-label={item.label}
       end={item.to === "/"}
       className={({ isActive }) =>
         `${layout} ${isActive ? "font-semibold text-accent" : "hover:text-accent"}`
       }
     >
-      {item.label}
+      {bottom ? item.short : item.label}
     </NavLink>
   );
 }

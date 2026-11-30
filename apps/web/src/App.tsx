@@ -1,6 +1,7 @@
 import { Route, Routes } from "react-router-dom";
 import { RequireAuth } from "./auth/RequireAuth";
 import { AppShell } from "./components/AppShell";
+import { OfflineBanner } from "./components/OfflineBanner";
 import { Link } from "react-router-dom";
 import { Dashboard } from "./pages/Dashboard";
 import { Login } from "./pages/Login";
@@ -37,6 +38,8 @@ function Practice() {
 
 export function App() {
   return (
+    <>
+    <OfflineBanner />
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route
@@ -72,5 +75,6 @@ export function App() {
         }
       />
     </Routes>
+    </>
   );
 }

@@ -6,14 +6,54 @@ Personal English-learning web app. Cloudflare Workers + D1 + Hono API serving a 
 - `apps/web`: Vite + React SPA
 - `packages/shared`: shared types
 
-## Develop
+## Local development
 
 ```sh
 pnpm install
-cp apps/server/.dev.vars.example apps/server/.dev.vars
+cp apps/server/.dev.vars.example apps/server/.dev.vars   # then set APP_PASSWORD_HASH and SESSION_SECRET
+pnpm --filter server exec wrangler d1 migrations apply lla --local
+pnpm seed     # load grammar/exercise/reading seed data into the local D1
 pnpm dev      # vite (web) + wrangler dev (api), /api proxied
 pnpm test     # all workspaces
-pnpm --filter web build
+```
+
+Generate `APP_PASSWORD_HASH` with `pnpm hash-password` (it reads the password from stdin).
+
+## Deploy to Cloudflare
+
+All `wrangler` commands run inside `apps/server` (where `wrangler.jsonc` lives), hence `pnpm --filter server exec`.
+Do the steps in this order.
+
+1. Log in: `pnpm dlx wrangler login`.
+2. Create the database: `pnpm --filter server exec wrangler d1 create lla`, then copy the printed `database_id`
+   into `apps/server/wrangler.jsonc` (replace `"local"`).
+3. Apply **all** D1 migrations to the remote database:
+   `pnpm --filter server exec wrangler d1 migrations apply lla --remote`.
+   Repeat this before **every** deploy: the grammar accuracy query uses `INDEXED BY` and fails hard without
+   migration `0003`.
+4. Load the seed content: `pnpm seed:remote`.
+5. Set the password hash. Run `pnpm hash-password` and type the password at the prompt (it is read from stdin, so it
+   stays out of your shell history; do not pipe it from `echo`). Then
+   `pnpm --filter server exec wrangler secret put APP_PASSWORD_HASH` and paste the printed hash.
+6. Set the session secret, 32+ random bytes: run `openssl rand -base64 48` and paste the result into
+   `pnpm --filter server exec wrangler secret put SESSION_SECRET`.
+7. Optional, automatic R2 backups (needs a payment card on the Cloudflare account):
+   `pnpm --filter server exec wrangler r2 bucket create lla-backups`, then uncomment the `r2_buckets` line
+   (binding `BACKUPS`) in `apps/server/wrangler.jsonc`. The cron `*/10 3 * * *` then writes chunked backups. These are
+   a convenience: `pnpm backup:pull` and D1 Time Travel are the authoritative full backups (see below).
+8. Deploy: `pnpm run deploy` (builds the web app, then runs `wrangler deploy`). Use `pnpm run deploy`, not
+   `pnpm deploy`: the latter is a different, built-in pnpm command.
+9. Open `https://<worker>.<account>.workers.dev` (wrangler prints the URL) and log in. In Chrome or Safari use
+   "Install app" / "Add to Home Screen" to install the PWA. For an Android package, enter the public URL at
+   https://www.pwabuilder.com and generate the package.
+
+The service worker precaches the app shell only; `/api/*` is never cached, and while offline the app shows a banner.
+
+## Updating
+
+```sh
+pnpm --filter server exec wrangler d1 migrations apply lla --remote   # always first
+pnpm run deploy
 ```
 
 ## Data, export and backups

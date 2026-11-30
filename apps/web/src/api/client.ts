@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { AiCapabilities } from "@lla/shared";
+import { reportNetworkFailure, reportNetworkSuccess } from "./connectivity";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -18,7 +19,15 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (init?.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  const res = await fetch(path, { credentials: "same-origin", ...init, headers });
+  let res: Response;
+  try {
+    res = await fetch(path, { credentials: "same-origin", ...init, headers });
+  } catch (err) {
+    // fetch rejects with TypeError only on network failure (not on HTTP errors).
+    if (err instanceof TypeError) reportNetworkFailure();
+    throw err;
+  }
+  reportNetworkSuccess();
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith(AUTH_PREFIX) && window.location.pathname !== "/login") {
       window.location.assign("/login");

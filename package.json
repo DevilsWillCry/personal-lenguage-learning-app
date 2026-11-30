@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "concurrently -n web,api -c cyan,magenta \"pnpm --filter web dev\" \"pnpm --filter server dev\"",
     "build": "pnpm -r build",
+    "deploy": "pnpm --filter web build && pnpm --filter server exec wrangler deploy",
     "test": "pnpm -r test",
     "hash-password": "pnpm --filter server hash-password",
     "typecheck": "pnpm -r typecheck",
