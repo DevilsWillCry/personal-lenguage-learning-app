@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { CONTRACTIONS, gradeTypedAnswer, normalizeAnswer } from "../src/grading";
+
+describe("normalizeAnswer", () => {
+  it("lowercases, strips punctuation, expands contractions", () => {
+    expect(normalizeAnswer("  Don’t!! ")).toBe("do not");
+    expect(normalizeAnswer("I‘m   here.")).toBe("i am here");
+  });
+  it("has a sizeable contraction table", () => {
+    expect(Object.keys(CONTRACTIONS).length).toBeGreaterThanOrEqual(35);
+    expect(CONTRACTIONS["don't"]).toBe("do not");
+    expect(CONTRACTIONS["i'm"]).toBe("i am");
+  });
+});
+
+describe("gradeTypedAnswer", () => {
+  it("exact match is good", () => {
+    expect(gradeTypedAnswer(["environment"], "Environment!")).toEqual({ correct: true, suggested: "good" });
+  });
+  it("treats contraction and expansion as equal", () => {
+    expect(gradeTypedAnswer(["don't"], "do not").correct).toBe(true);
+  });
+  it("tolerates one edit in words longer than 6 letters, suggests hard", () => {
+    expect(gradeTypedAnswer(["environment"], "enviroment")).toEqual({ correct: true, suggested: "hard" });
+  });
+  it("does not tolerate typos in short words", () => {
+    expect(gradeTypedAnswer(["would"], "wold")).toEqual({ correct: false, suggested: "again" });
+  });
+  it("does not tolerate two edits", () => {
+    expect(gradeTypedAnswer(["environment"], "enviroment!x").correct).toBe(false);
+    expect(gradeTypedAnswer(["environment"], "envirnmnt").correct).toBe(false);
+  });
+  it("requires same word count: 'set up' vs 'setup' is wrong", () => {
+    expect(gradeTypedAnswer(["set up"], "setup").correct).toBe(false);
+  });
+  it("accepts any of several accepted answers", () => {
+    expect(gradeTypedAnswer(["color", "colour"], "colour").suggested).toBe("good");
+  });
+  it("empty answer is wrong", () => {
+    expect(gradeTypedAnswer(["a"], "  ").correct).toBe(false);
+  });
+});

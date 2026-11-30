@@ -12,7 +12,8 @@
   "dependencies": {
     "@lla/shared": "workspace:*",
     "drizzle-orm": "^0.45.4",
-    "hono": "^4.13.23"
+    "hono": "^4.13.23",
+    "ts-fsrs": "^6.0.1"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.10.1",
