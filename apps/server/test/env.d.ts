@@ -5,6 +5,9 @@ declare global {
     interface Env {
       DB: D1Database;
       TEST_MIGRATIONS: D1Migration[];
+      APP_PASSWORD_HASH: string;
+      SESSION_SECRET: string;
+      PBKDF2_ITERATIONS?: string;
     }
   }
 }

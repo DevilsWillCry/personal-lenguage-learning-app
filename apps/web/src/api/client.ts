@@ -10,6 +10,9 @@ export class ApiError extends Error {
   }
 }
 
+// Auth probes handle their own 401 (login form error / RequireAuth redirect).
+const AUTH_PREFIX = "/api/auth/";
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   if (init?.body && !headers.has("Content-Type")) {
@@ -17,6 +20,9 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   }
   const res = await fetch(path, { credentials: "same-origin", ...init, headers });
   if (!res.ok) {
+    if (res.status === 401 && !path.startsWith(AUTH_PREFIX) && window.location.pathname !== "/login") {
+      window.location.assign("/login");
+    }
     let message = res.statusText;
     try {
       const body = (await res.json()) as { error?: string; message?: string };
