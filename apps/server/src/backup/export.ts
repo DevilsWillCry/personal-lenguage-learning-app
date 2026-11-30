@@ -77,13 +77,16 @@ export function tableColumns(table: string): Set<string> {
   return new Set(Object.values(getTableColumns(specOf(table).table)).map((c) => c.name));
 }
 
-/** Unexecuted keyset page query of a user table (for batching several pages in one round trip). */
-export function pageStatement(d1: D1Database, table: string, cursor?: string): { stmt: D1PreparedStatement; size: number } {
+/**
+ * Unexecuted keyset query of a user table for `pages` consecutive pages (LIMIT pages × page size) after `cursor`;
+ * `size` is the page size.
+ */
+export function pageStatement(d1: D1Database, table: string, cursor?: string, pages = 1): { stmt: D1PreparedStatement; size: number } {
   const spec = specOf(table);
   const size = spec.pageSize ?? PAGE_SIZE;
   const where = [spec.filter, cursor !== undefined ? "id > ?1" : undefined].filter(Boolean).join(" AND ");
   // `table` and `filter` come from the fixed list above, never from the request.
-  const stmt = d1.prepare(`SELECT * FROM "${table}"${where ? ` WHERE ${where}` : ""} ORDER BY id LIMIT ${size}`);
+  const stmt = d1.prepare(`SELECT * FROM "${table}"${where ? ` WHERE ${where}` : ""} ORDER BY id LIMIT ${size * pages}`);
   return { stmt: cursor !== undefined ? stmt.bind(cursor) : stmt, size };
 }
 

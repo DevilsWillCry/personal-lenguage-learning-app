@@ -29,7 +29,9 @@ pnpm --filter web build
     can point at seeded grammar topics, exercises and readings. The result reports imported and skipped rows.
 - **Automatic copy:** a cron every 10 minutes from 03:00 to 03:50 UTC snapshots the skill estimates (once per day)
   and writes the export to R2 in chunks, a few pages per run, as `backups/YYYY-MM-DD/<table>-<n>.json`.
-  `manifest.json` is written last and marks a complete set. A large database may take several nights.
+  `manifest.json` is written last and marks a complete set. Each run reads up to 6 pages of 500 rows (3,000 rows,
+  current table first), so one night (6 runs) copies about 18,000 rows; a larger database takes several nights and the
+  unfinished set is resumed the next night before a new one starts.
   The newest 14 complete sets are kept. The chunks are read over a period of time, so a set is not a point-in-time
   snapshot. **R2 is not enabled by default** (it needs a card on the Cloudflare account): the `BACKUPS` binding is
   commented out in `apps/server/wrangler.jsonc` and, without it, the cron only takes the snapshot. To enable it:

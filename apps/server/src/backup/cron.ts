@@ -2,13 +2,13 @@ import { EXPORT_VERSION, localDate, USER_TABLES, type ExportRow } from "@lla/sha
 import { DEFAULT_SETTINGS } from "../db/profile";
 import type { Env } from "../env";
 import { snapshotSkillEstimates } from "../progress/snapshot";
-import { pageStatement, toPage } from "./export";
+import { pageStatement } from "./export";
 
 export const BACKUP_ROOT = "backups/";
 export const KEEP_BACKUPS = 14;
-/** Pages read per cron run, all in one D1 batch. */
+/** Pages (of up to 500 rows; 20 for readings) read per cron run, and the most page queries a run makes. */
 export const PAGES_PER_RUN = 6;
-/** D1 statements per run: state + profile read, the pages, and the state write. */
+/** D1 statements per run: state + profile read, at most one query per table touched, and the state write. */
 export const BACKUP_QUERY_BUDGET = 2 + PAGES_PER_RUN + 1;
 
 type TableProgress = { rows: number; chunks: string[] };
@@ -29,7 +29,7 @@ const json = { httpMetadata: { contentType: "application/json" } };
 
 /**
  * One step of the chunked daily backup to R2. The cron fires every 10 minutes from 03:00 to 03:50; each run reads at
- * most `PAGES_PER_RUN` pages (one D1 batch), writes each page as `backups/YYYY-MM-DD/<table>-<n>.json` and saves the
+ * most `PAGES_PER_RUN` pages (current table first, then the following ones), writes each page as `backups/YYYY-MM-DD/<table>-<n>.json` and saves the
  * cursor in `backup_state`. When the last table is written it puts `manifest.json` (the completion mark) and prunes
  * to the newest 14 complete sets. An unfinished set is resumed (even on a later night) before a new one starts.
  * The set is not a point-in-time snapshot: `pnpm backup:pull` and D1 Time Travel are the authoritative backups.
@@ -58,24 +58,27 @@ export async function runBackup(env: Pick<Env, "DB" | "BACKUPS">, now: Date): Pr
     st = { date: today, tableIdx: 0, cursor: null, progress: {}, startedAt: now.getTime(), doneAt: null };
   }
 
-  const plan: { table: string; stmt: D1PreparedStatement; size: number }[] = [];
-  for (let i = st.tableIdx; i < USER_TABLES.length && plan.length < PAGES_PER_RUN; i++) {
-    const table = USER_TABLES[i]!;
-    plan.push({ table, ...pageStatement(d1, table, i === st.tableIdx ? st.cursor ?? undefined : undefined) });
-  }
-  const pages = await d1.batch<ExportRow>(plan.map((p) => p.stmt));
-  for (const [k, p] of plan.entries()) {
-    const page = toPage(pages[k]!.results, p.size);
-    const prog = (st.progress[p.table] ??= { rows: 0, chunks: [] });
-    if (page.rows.length) {
-      const key = `${setPrefix(st.date)}${p.table}-${prog.chunks.length}.json`;
-      await bucket.put(key, JSON.stringify({ version: EXPORT_VERSION, table: p.table, rows: page.rows }), json);
-      prog.rows += page.rows.length;
+  // Page budget, spent on the current table first: one statement reads all the pages it may still take
+  // (LIMIT pages × size). Only when that table is exhausted does the run move on to the next one.
+  let pagesLeft = PAGES_PER_RUN;
+  for (let reads = 0; reads < PAGES_PER_RUN && pagesLeft > 0 && st.tableIdx < USER_TABLES.length; reads++) {
+    const table = USER_TABLES[st.tableIdx]!;
+    const requested = pagesLeft;
+    const { stmt, size } = pageStatement(d1, table, st.cursor ?? undefined, requested);
+    const { results } = await stmt.all<ExportRow>();
+    const prog = (st.progress[table] ??= { rows: 0, chunks: [] });
+    // Chunks are written before the state that points past them, so a failed run is simply redone.
+    for (let i = 0; i < results.length; i += size) {
+      const rows = results.slice(i, i + size);
+      const key = `${setPrefix(st.date)}${table}-${prog.chunks.length}.json`;
+      await bucket.put(key, JSON.stringify({ version: EXPORT_VERSION, table, rows }), json);
+      prog.rows += rows.length;
       prog.chunks.push(key);
     }
-    // Later tables' pages in this batch are discarded once a table still has more pages; they are re-read next run.
-    if (page.nextCursor) {
-      st.cursor = page.nextCursor;
+    pagesLeft -= Math.ceil(results.length / size);
+    if (results.length === size * requested) {
+      // Every requested page was full: the table may have more rows.
+      st.cursor = String(results.at(-1)!.id);
       break;
     }
     st.tableIdx++;

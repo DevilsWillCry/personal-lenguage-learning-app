@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ExportFile, ExportPage, ExportRow } from "@lla/shared";
 import { getTableName } from "drizzle-orm";
 import { exportPage, USER_TABLES, userTable } from "../src/backup/export";
-import { BACKUP_QUERY_BUDGET, runBackup, runDaily, type BackupManifest } from "../src/backup/cron";
+import { BACKUP_QUERY_BUDGET, PAGES_PER_RUN, runBackup, runDaily, type BackupManifest } from "../src/backup/cron";
 
 const BASE = "https://example.com";
 let cookie = "";
@@ -309,6 +309,34 @@ describe("chunked R2 backup", () => {
     const again = countingDb();
     expect(await runBackup({ DB: again.db, BACKUPS: env.BACKUPS }, new Date(now.getTime() + 600_000))).toBe(true);
     expect(again.count()).toBeLessThanOrEqual(2);
+  });
+
+  it("spends the run's page budget on the current table first", async () => {
+    await env.DB.prepare(`
+      WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 4001)
+      INSERT INTO activity_log (id, module, activity_type, created_at) SELECT printf('ay%04d', i), 'reviews', 'review', ${T} FROM n`).run();
+    const idx = USER_TABLES.indexOf("activity_log");
+    await env.DB.prepare(
+      "INSERT INTO backup_state (id, date, table_idx, cursor, progress, started_at) VALUES ('current', '2026-02-01', ?1, NULL, '{}', ?2)",
+    ).bind(idx, T).run();
+    const { db, count } = countingDb();
+    expect(await runBackup({ DB: db, BACKUPS: env.BACKUPS }, new Date("2026-02-01T03:00:00Z"))).toBe(false);
+    expect(count()).toBeLessThanOrEqual(BACKUP_QUERY_BUDGET);
+    const st = (await env.DB.prepare("SELECT table_idx, cursor, progress FROM backup_state").first<{ table_idx: number; cursor: string; progress: string }>())!;
+    const prog = JSON.parse(st.progress) as Record<string, { rows: number; chunks: string[] }>;
+    expect(prog.activity_log!.chunks.length).toBeGreaterThanOrEqual(3);
+    expect(prog.activity_log!.rows).toBe(prog.activity_log!.chunks.length * 500);
+    expect(st.table_idx).toBe(idx);
+    expect(st.cursor).toBe(`ay${String(prog.activity_log!.rows).padStart(4, "0")}`);
+    expect(await objectKeys("backups/2026-02-01/")).toEqual(prog.activity_log!.chunks.slice().sort());
+  });
+
+  it("moves through several small tables in one run", async () => {
+    await fixture();
+    const { db } = countingDb();
+    await runBackup({ DB: db, BACKUPS: env.BACKUPS }, new Date("2026-02-01T03:00:00Z"));
+    const st = (await env.DB.prepare("SELECT table_idx FROM backup_state").first<{ table_idx: number }>())!;
+    expect(st.table_idx).toBeGreaterThanOrEqual(PAGES_PER_RUN);
   });
 
   it("keeps the 14 newest complete sets and drops older incomplete ones", async () => {
