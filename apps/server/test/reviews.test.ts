@@ -177,7 +177,7 @@ describe("grammar cards", () => {
     await db.insert(grammarTopics).values({ id: "t1", slug: "would-and-could", category: "Modal Verbs", cefr: "B1", title: "Would and could" });
     await db.insert(exercises).values([
       { id: "e1", type: "cloze", targetType: "topic", targetId: "t1", prompt: { text: "I ___ help you if I could." }, answer: { accepted: ["would"], errorTag: "grammar.modal_verbs.would_vs_could" } },
-      { id: "e2", type: "transform", targetType: "topic", targetId: "t1", prompt: { text: "Can you help me? (more polite)" }, answer: { accepted: ["could you help me"], errorTag: "grammar.modal_verbs.would_vs_could" } },
+      { id: "e2", type: "transform", targetType: "topic", targetId: "t1", prompt: { text: "Can you help me? (more polite)" }, answer: { accepted: ["could you help me"], errorTag: "grammar.modal_verbs.modal_form" } },
       { id: "e3", type: "open_q", targetType: "topic", targetId: "t1", prompt: { text: "Explain." }, answer: { accepted: [] } },
     ]);
     await db.insert(srsCards).values({ id: "g1", grammarTopicId: "t1", cardType: "grammar_cloze", ...cardStateToRow(newCardState(new Date())) });
@@ -199,13 +199,48 @@ describe("grammar cards", () => {
     expect(third).not.toBe(second);
   });
 
-  it("records the exercise errorTag when a grammar review fails", async () => {
+  const TAG: Record<string, string> = { e1: "grammar.modal_verbs.would_vs_could", e2: "grammar.modal_verbs.modal_form" };
+  const queuedExercise = async () =>
+    ((await (await call("/api/reviews/queue")).json()) as ReviewPrompt[]).find((p) => p.cardId === "g1")!;
+
+  it("records the answered exercise's errorTag when a grammar review fails", async () => {
     await addTopic();
-    const q = (await (await call("/api/reviews/queue")).json()) as ReviewPrompt[];
-    expect(q.find((p) => p.cardId === "g1")!.accepted?.length).toBe(1);
-    const res = await review("g1", { rating: "again", responseText: "should", idempotencyKey: "grammar-key-1" });
+    const shown = await queuedExercise();
+    expect(shown.accepted?.length).toBe(1);
+    const res = await review("g1", { rating: "again", responseText: "should", exerciseId: shown.exerciseId, idempotencyKey: "grammar-key-1" });
     expect(res.status).toBe(200);
     expect((await res.json()) as object).not.toHaveProperty("itemStatus");
-    expect(await count("SELECT COUNT(*) n FROM error_events WHERE error_tag = 'grammar.modal_verbs.would_vs_could'")).toBe(1);
+    expect(await count("SELECT COUNT(*) n FROM error_events WHERE error_tag = ?", TAG[shown.exerciseId!])).toBe(1);
+    expect(await count("SELECT COUNT(*) n FROM error_events")).toBe(1);
+    expect(await count("SELECT last_exercise_id = ? n FROM srs_cards WHERE id = 'g1'", shown.exerciseId)).toBe(1);
+  });
+
+  it("a later queue fetch does not change which exercise a failure is attributed to", async () => {
+    await addTopic();
+    const answered = await queuedExercise();
+    const other = await queuedExercise(); // e.g. another tab: rewrites last_exercise_id
+    expect(other.exerciseId).not.toBe(answered.exerciseId);
+    const res = await review("g1", { rating: "again", responseText: "x", exerciseId: answered.exerciseId, idempotencyKey: "grammar-key-2" });
+    expect(res.status).toBe(200);
+    const row = await env.DB.prepare("SELECT error_tag, correction FROM error_events").first<{ error_tag: string; correction: string }>();
+    expect(row!.error_tag).toBe(TAG[answered.exerciseId!]);
+    expect(row!.correction).toBe(answered.accepted![0]);
+    expect(await count("SELECT last_exercise_id = ? n FROM srs_cards WHERE id = 'g1'", answered.exerciseId)).toBe(1);
+  });
+
+  it("rejects an exerciseId that is not an auto-gradable exercise of the card's topic", async () => {
+    await addTopic();
+    const db = getDb(env);
+    await db.insert(grammarTopics).values({ id: "t2", slug: "articles", category: "Articles", cefr: "B1", title: "Articles" });
+    await db.insert(exercises).values({ id: "x1", type: "cloze", targetType: "topic", targetId: "t2", prompt: { text: "___ apple" }, answer: { accepted: ["an"] } });
+    const bad = (exerciseId: string, key: string) =>
+      review("g1", { rating: "again", responseText: "x", exerciseId, idempotencyKey: key });
+    expect((await bad("x1", "bad-key-01")).status).toBe(400);
+    expect((await bad("e3", "bad-key-02")).status).toBe(400);
+    expect((await bad("missing", "bad-key-03")).status).toBe(400);
+    await addItem("i", "run");
+    expect((await review("i-recall", { rating: "good", exerciseId: "e1", idempotencyKey: "bad-key-04" })).status).toBe(400);
+    expect(await count("SELECT COUNT(*) n FROM review_logs")).toBe(0);
+    expect(await count("SELECT COUNT(*) n FROM review_idempotency")).toBe(0);
   });
 });

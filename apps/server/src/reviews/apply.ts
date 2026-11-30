@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { ERROR_TAGS, type ErrorTag, type ReviewInput, type ReviewResult } from "@lla/shared";
 import { cardRowToState, cardStateToRow } from "../db/cards";
 import type { DB } from "../db/client";
@@ -8,7 +8,7 @@ import { newCardState, scheduleReview, shouldUnlockAdvanced } from "../domain/sr
 import { recordError } from "../errors/record";
 import { refreshItemStatus } from "../vocab/status";
 import { parseExerciseAnswer } from "./prompt";
-import { NEW_REVIEW_ACTIVITY, REVIEW_ACTIVITY } from "./queue";
+import { AUTO_GRADED_EXERCISES, NEW_REVIEW_ACTIVITY, REVIEW_ACTIVITY } from "./queue";
 
 export class IdempotencyConflictError extends Error {
   constructor() {
@@ -16,7 +16,14 @@ export class IdempotencyConflictError extends Error {
   }
 }
 
+export class InvalidExerciseError extends Error {
+  constructor() {
+    super("exerciseId is not an auto-gradable exercise of this card's topic");
+  }
+}
+
 type CardRow = typeof srsCards.$inferSelect;
+type AnsweredExercise = { id: string; answer: unknown };
 type BatchItem = Parameters<DB["batch"]>[0][number];
 
 export function isUniqueViolation(err: unknown): boolean {
@@ -35,23 +42,45 @@ async function storedResult(db: DB, cardId: string): Promise<ReviewResult | null
   return { nextDue: card.due.toISOString(), ...(item ? { itemStatus: item.status } : {}) };
 }
 
-async function recordFailure(db: DB, card: CardRow, input: ReviewInput): Promise<void> {
+/**
+ * The exercise being answered on a grammar card: the client-sent `exerciseId` (validated against
+ * the card's topic and auto-gradable types), else the last one shown. Vocabulary cards take none.
+ */
+async function resolveExercise(db: DB, card: CardRow, exerciseId: string | undefined): Promise<AnsweredExercise | null> {
+  if (!card.grammarTopicId) {
+    if (exerciseId !== undefined) throw new InvalidExerciseError();
+    return null;
+  }
+  const id = exerciseId ?? card.lastExerciseId;
+  if (!id) return null;
+  const [ex] = await db
+    .select({ id: exercises.id, answer: exercises.answer })
+    .from(exercises)
+    .where(and(
+      eq(exercises.id, id),
+      eq(exercises.targetType, "topic"),
+      eq(exercises.targetId, card.grammarTopicId),
+      inArray(exercises.type, [...AUTO_GRADED_EXERCISES]),
+    ));
+  if (!ex && exerciseId !== undefined) throw new InvalidExerciseError();
+  return ex ?? null;
+}
+
+async function recordFailure(db: DB, card: CardRow, exercise: AnsweredExercise | null, input: ReviewInput): Promise<void> {
   const base = { sourceType: "review", sourceId: card.id, snippet: input.responseText ?? "" };
   if (card.itemId) {
     await recordError(db, { ...base, skill: "vocabulary", errorTag: "vocab.recall_failure", targetType: "item", targetId: card.itemId });
     return;
   }
-  if (!card.lastExerciseId || !card.grammarTopicId) return;
-  const [ex] = await db.select({ answer: exercises.answer }).from(exercises).where(eq(exercises.id, card.lastExerciseId));
-  const answer = ex && parseExerciseAnswer(ex.answer);
+  const answer = exercise && parseExerciseAnswer(exercise.answer);
   const tag = answer?.errorTag;
-  if (!answer || !tag || !(tag in ERROR_TAGS)) return;
+  if (!answer || !tag || !Object.hasOwn(ERROR_TAGS, tag)) return;
   await recordError(db, {
     ...base,
     skill: ERROR_TAGS[tag as ErrorTag].skill,
     errorTag: tag as ErrorTag,
     targetType: "grammar_topic",
-    targetId: card.grammarTopicId,
+    targetId: card.grammarTopicId!,
     correction: answer.accepted[0],
   });
 }
@@ -60,7 +89,7 @@ async function recordFailure(db: DB, card: CardRow, input: ReviewInput): Promise
  * Applies one review. The idempotency row, review log, card update, cloze/production unlock
  * and activity entry are written in a single batch led by the idempotency insert, so a repeated
  * key aborts the whole batch and the stored outcome is returned instead.
- * Returns null when the card does not exist.
+ * Returns null when the card does not exist; throws InvalidExerciseError for a foreign `exerciseId`.
  */
 export async function applyReview(db: DB, cardId: string, input: ReviewInput, now: Date): Promise<ReviewResult | null> {
   const [seen] = await db.select().from(reviewIdempotency).where(eq(reviewIdempotency.key, input.idempotencyKey));
@@ -71,6 +100,7 @@ export async function applyReview(db: DB, cardId: string, input: ReviewInput, no
 
   const [card] = await db.select().from(srsCards).where(eq(srsCards.id, cardId));
   if (!card) return null;
+  const exercise = await resolveExercise(db, card, input.exerciseId);
 
   const { requestRetention } = await getProfileSettings(db);
   const before = cardRowToState(card);
@@ -89,7 +119,9 @@ export async function applyReview(db: DB, cardId: string, input: ReviewInput, no
       stateBefore: before,
       stateAfter: after,
     }),
-    db.update(srsCards).set(cardStateToRow(after)).where(eq(srsCards.id, cardId)),
+    db.update(srsCards)
+      .set({ ...cardStateToRow(after), ...(exercise ? { lastExerciseId: exercise.id } : {}) })
+      .where(eq(srsCards.id, cardId)),
     db.insert(activityLog).values({
       module: "reviews",
       activityType: before.state === "new" ? NEW_REVIEW_ACTIVITY : REVIEW_ACTIVITY,
@@ -118,7 +150,7 @@ export async function applyReview(db: DB, cardId: string, input: ReviewInput, no
     return storedResult(db, cardId);
   }
 
-  if (!wasCorrect) await recordFailure(db, card, input);
+  if (!wasCorrect) await recordFailure(db, card, exercise, input);
   const result: ReviewResult = { nextDue: after.due.toISOString() };
   if (card.itemId) result.itemStatus = await refreshItemStatus(db, card.itemId, now);
   return result;

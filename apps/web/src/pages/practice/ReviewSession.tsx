@@ -72,6 +72,7 @@ function CardRunner({ card, onDone }: { card: ReviewPrompt; onDone: () => void }
       responseText: hasInput && answer.trim() ? answer : undefined,
       responseMs: Math.min(responseMs.current, 3_600_000),
       idempotencyKey: idempotencyKey.current,
+      ...(card.exerciseId ? { exerciseId: card.exerciseId } : {}),
     });
   };
 

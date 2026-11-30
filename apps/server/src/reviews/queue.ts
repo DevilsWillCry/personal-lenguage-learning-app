@@ -11,7 +11,7 @@ export type QueueCard = { cardId: string; itemId: string; cardType: CardType; du
 export const NEW_REVIEW_ACTIVITY = "review_new";
 export const REVIEW_ACTIVITY = "review";
 
-const AUTO_GRADED_EXERCISES = ["cloze", "transform", "reorder"] as const;
+export const AUTO_GRADED_EXERCISES = ["cloze", "transform", "reorder"] as const;
 
 /**
  * Picks cards from `pool` (already in priority order) so that no two cards of the same

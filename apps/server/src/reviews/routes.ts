@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { ReviewInput, ReviewQueueQuery } from "@lla/shared";
 import type { AppEnv } from "../app";
 import { getDb } from "../db/client";
-import { applyReview, IdempotencyConflictError } from "./apply";
+import { applyReview, IdempotencyConflictError, InvalidExerciseError } from "./apply";
 import { loadQueue } from "./queue";
 
 export const reviewRoutes = new Hono<AppEnv>();
@@ -21,6 +21,7 @@ reviewRoutes.post("/:cardId", async (c) => {
     return result ? c.json(result) : c.json({ message: "Card not found" }, 404);
   } catch (err) {
     if (err instanceof IdempotencyConflictError) return c.json({ message: err.message }, 409);
+    if (err instanceof InvalidExerciseError) return c.json({ message: err.message }, 400);
     throw err;
   }
 });

@@ -92,6 +92,24 @@ describe("ReviewSession", () => {
     expect(posts[1].rating).toBe("good");
   });
 
+  it("sends the answered exerciseId for grammar cards", async () => {
+    const grammar: ReviewPrompt = {
+      cardId: "g1", cardType: "grammar_cloze", exerciseId: "e7",
+      prompt: { kind: "grammar", exerciseType: "cloze", instruction: null, text: "I ___ help you.", words: null },
+      accepted: ["would"],
+    };
+    const fetchMock = mockApi([grammar], ok);
+    renderSession();
+    const input = await screen.findByLabelText("Your answer");
+    fireEvent.change(input, { target: { value: "would" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await screen.findByText("Suggested: Good");
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(await screen.findByText(/Session complete/)).toBeInTheDocument();
+    const [, init] = fetchMock.mock.calls.find(([, i]) => i?.method === "POST")!;
+    expect(JSON.parse(init!.body as string)).toMatchObject({ rating: "good", exerciseId: "e7" });
+  });
+
   it("shows the self-assessment rubric on production cards", async () => {
     mockApi([PRODUCTION], ok);
     renderSession();

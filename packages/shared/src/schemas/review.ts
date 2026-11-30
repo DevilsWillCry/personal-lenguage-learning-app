@@ -9,6 +9,8 @@ export const ReviewInput = z.object({
   rating: z.enum(RATINGS),
   responseText: z.string().max(2000).optional(),
   responseMs: z.number().int().min(0).max(3_600_000),
+  /** Exercise answered (grammar cards): failures are attributed to it and it becomes the card's last exercise. */
+  exerciseId: z.string().min(1).max(100).optional(),
   /** Client-generated per answer; resending it never logs or reschedules twice. */
   idempotencyKey: z.string().min(8).max(100),
 });
