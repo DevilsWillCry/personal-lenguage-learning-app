@@ -1,0 +1,36 @@
+{
+  "slug": "say-vs-tell",
+  "a": "say",
+  "b": "tell",
+  "explanationMd": "Los dos son **decir**, pero se construyen distinto:\n\n- **tell** + **persona** (a quién): *tell me, tell the team, tell the client that...* También *tell someone to do something* (decirle que haga algo).\n- **say** + lo que se dice, **sin persona directa**: *say that..., say something, say hello*. Si quieres mencionar a la persona: *say something to someone*.\n\nPor tanto: *She told me...* ✓, *She said me...* ✗, *She said to me...* ✓ (menos frecuente).\n\nExpresiones fijas: *tell the truth, tell a lie, tell a story, tell a joke, tell the difference, tell the time*; *say yes/no, say hello/goodbye, say sorry, say a word*.",
+  "pairs": [
+    {
+      "a": "She told me the build was broken.",
+      "b": "She said the build was broken.",
+      "noteEs": "Tell + persona vs say sin persona. Mismo significado."
+    },
+    {
+      "a": "Tell the client we need more time.",
+      "b": "Say to the client that we need more time.",
+      "noteEs": "Las dos son correctas, pero 'tell + persona' es mucho más natural."
+    },
+    {
+      "a": "He told us to update the docs.",
+      "b": "He said that we should update the docs.",
+      "noteEs": "Orden indirecta: tell + persona + to vs say + that + frase."
+    },
+    {
+      "a": "Can you tell me the difference?",
+      "b": "Can you say that again?",
+      "noteEs": "Expresión fija 'tell the difference' vs 'say something again'."
+    },
+    {
+      "a": "I told him the truth.",
+      "b": "I said sorry to him.",
+      "noteEs": "Tell the truth vs say sorry (expresiones fijas)."
+    }
+  ],
+  "topicSlugs": [
+    "reported-speech"
+  ]
+}

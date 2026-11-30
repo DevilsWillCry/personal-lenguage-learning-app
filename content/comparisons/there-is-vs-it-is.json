@@ -1,0 +1,37 @@
+{
+  "slug": "there-is-vs-it-is",
+  "a": "there is",
+  "b": "it is",
+  "explanationMd": "Los dos rellenan el hueco del sujeto que el español deja vacío, pero significan cosas distintas.\n\n- **there is / there are** = **hay**: dice que algo **existe** o está en un sitio. Presenta información nueva. *There's a bug in the parser. There are two open PRs.*\n- **it is** = **es / está**: describe o identifica algo **ya conocido** o mencionado, o se usa como sujeto vacío para el tiempo, la hora, la distancia y adjetivo + infinitivo. *It's a bug in the parser* (lo que hemos visto es un bug). *It's late. It's important to test it.*\n\nError típico: *It has three bugs* → *There are three bugs*. Y al revés: *Is important* → *It's important*.\n\nSuelen ir seguidos: *There's a new library for this. It's very easy to use.* (primero existe, luego la describimos).",
+  "pairs": [
+    {
+      "a": "There's a problem with the VPN.",
+      "b": "It's a problem with the VPN.",
+      "noteEs": "Hay un problema con la VPN (existe) vs (lo que pasa) es un problema de la VPN (identificamos algo ya conocido)."
+    },
+    {
+      "a": "There are three tickets left in the sprint.",
+      "b": "It's too much work for one sprint.",
+      "noteEs": "Hay tres tickets (existencia) vs es demasiado trabajo (descripción)."
+    },
+    {
+      "a": "Is there a staging environment?",
+      "b": "Is it a staging environment?",
+      "noteEs": "¿Hay un entorno de staging? vs ¿es (esto) un entorno de staging?"
+    },
+    {
+      "a": "There's a new tool for load testing.",
+      "b": "It's a new tool for load testing.",
+      "noteEs": "Presentamos algo nuevo vs describimos algo del que ya hablamos."
+    },
+    {
+      "a": "There was a lot of traffic last night.",
+      "b": "It was a long night.",
+      "noteEs": "Había mucho tráfico vs fue una noche larga."
+    }
+  ],
+  "topicSlugs": [
+    "pronouns",
+    "sentence-structure"
+  ]
+}

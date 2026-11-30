@@ -1,0 +1,36 @@
+{
+  "slug": "make-vs-let",
+  "a": "make",
+  "b": "let",
+  "explanationMd": "Los dos van seguidos de **persona + infinitivo sin \"to\"**, pero el significado es opuesto:\n\n- **make someone do** = **obligar, hacer que** alguien haga algo. *My manager made me rewrite the report.*\n- **let someone do** = **dejar, permitir**. *My manager let me choose the stack.*\n\nErrores típicos: añadir *to* (*made me to rewrite*, *let me to choose*) y confundir *let* con *leave*.\n\nNotas: *allow* significa lo mismo que *let* pero lleva *to*: *They allowed us to work remotely*. En pasiva, *make* recupera el *to*: *I was made to rewrite it*. Y *let me + verbo* sirve para ofrecerte: *Let me check* (déjame mirar / ahora miro).",
+  "pairs": [
+    {
+      "a": "They made us work on Saturday.",
+      "b": "They let us work from home.",
+      "noteEs": "Nos obligaron a trabajar el sábado vs nos dejaron trabajar desde casa."
+    },
+    {
+      "a": "The linter makes you fix every warning.",
+      "b": "The linter lets you ignore some warnings.",
+      "noteEs": "El linter te obliga vs el linter te permite."
+    },
+    {
+      "a": "My lead made me write tests for everything.",
+      "b": "My lead let me skip the tests for the prototype.",
+      "noteEs": "Obligación vs permiso. Ambos sin 'to'."
+    },
+    {
+      "a": "Don't make me repeat it.",
+      "b": "Let me explain.",
+      "noteEs": "No me obligues a repetirlo vs déjame explicarlo (ofrecimiento)."
+    },
+    {
+      "a": "The bug made the app crash.",
+      "b": "The feature flag lets us turn it off.",
+      "noteEs": "Make también es 'provocar que': el bug hizo que la app se cayera."
+    }
+  ],
+  "topicSlugs": [
+    "sentence-structure"
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "slug": "would-vs-could",
+  "a": "would",
+  "b": "could",
+  "explanationMd": "**Would** expresa voluntad, resultado hipotético o cortesía: *lo haría*. **Could** expresa posibilidad o capacidad: *podría hacerlo*.\n\n- En hipótesis: *If we had more budget, we **would** hire* (es lo que haríamos) vs *we **could** hire* (sería una opción posible).\n- En peticiones: *Would you...?* pregunta por la voluntad (¿te importaría?); *Could you...?* pregunta por la posibilidad (¿podrías?). Ambas son educadas; *could* es la más neutra.\n- En el pasado: *would* + infinitivo puede ser un hábito pasado (*we would deploy on Fridays*); *could* es capacidad general en el pasado (*I could read code at 12*). Para un logro concreto no se usa *could* afirmativo: *I was able to / managed to fix it*.\n- *would have* (lo habría hecho) vs *could have* (podría haberlo hecho, era posible): *We could have avoided the outage* (era posible evitarla).\n\nTruco: traduce mentalmente. Si en español es *-ría* de **hacer** (haría, elegiría), usa *would*. Si es **poder** (podría), usa *could*.",
+  "pairs": [
+    {
+      "a": "I would refactor this module.",
+      "b": "I could refactor this module.",
+      "noteEs": "Lo refactorizaría (es mi elección) vs podría refactorizarlo (es una opción posible)."
+    },
+    {
+      "a": "Would you review my PR?",
+      "b": "Could you review my PR?",
+      "noteEs": "¿Revisarías / te importaría revisar...? (voluntad) vs ¿podrías revisar...? (posibilidad). Las dos son peticiones educadas."
+    },
+    {
+      "a": "If we had more time, we would add more tests.",
+      "b": "If we had more time, we could add more tests.",
+      "noteEs": "Lo haríamos seguro vs tendríamos la posibilidad de hacerlo."
+    },
+    {
+      "a": "We would have finished on time.",
+      "b": "We could have finished on time.",
+      "noteEs": "Lo habríamos terminado (resultado) vs habría sido posible terminarlo."
+    },
+    {
+      "a": "When I was a junior, I would ask seniors for help every day.",
+      "b": "When I was a junior, I could already write SQL.",
+      "noteEs": "Hábito repetido en el pasado vs capacidad general en el pasado."
+    }
+  ],
+  "topicSlugs": [
+    "modal-verbs",
+    "conditionals"
+  ]
+}

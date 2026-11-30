@@ -1,0 +1,36 @@
+{
+  "slug": "present-perfect-vs-past-simple",
+  "a": "present perfect",
+  "b": "past simple",
+  "explanationMd": "El **present perfect** (*have/has + participio*) conecta el pasado con el **ahora**: experiencias sin fecha, resultados que importan ahora, periodos que no han terminado (*today, this week, so far, since, for*).\n\nEl **past simple** sitúa la acción en un **momento terminado**: *yesterday, last week, in 2020, two days ago, when I was at X*, o un relato con fechas.\n\nEn España usamos el pretérito perfecto con *hoy* y *esta mañana*, y eso coincide a veces, pero con *ayer*, *hace* o un año concreto el inglés exige past simple: *I deployed it yesterday*, no *I have deployed it yesterday*.\n\nPregunta clave: ¿hay (o se sobreentiende) un momento pasado terminado? → past simple. ¿Importa el resultado ahora o el periodo sigue abierto? → present perfect.",
+  "pairs": [
+    {
+      "a": "I've fixed the bug.",
+      "b": "I fixed the bug yesterday.",
+      "noteEs": "Resultado actual (ya no está el bug) vs momento pasado concreto."
+    },
+    {
+      "a": "Have you ever worked with Kafka?",
+      "b": "Did you work with Kafka at your last job?",
+      "noteEs": "Experiencia en tu vida vs periodo cerrado (tu último trabajo)."
+    },
+    {
+      "a": "We've had three outages this month.",
+      "b": "We had three outages last month.",
+      "noteEs": "Periodo no terminado (este mes) vs periodo terminado (el mes pasado)."
+    },
+    {
+      "a": "She's worked here since 2020.",
+      "b": "She worked here from 2018 to 2020.",
+      "noteEs": "Sigue trabajando aquí vs ya no trabaja aquí."
+    },
+    {
+      "a": "I haven't read the RFC yet.",
+      "b": "I didn't read the RFC before the meeting.",
+      "noteEs": "Todavía no (puede pasar) vs no lo hice en ese momento (ya pasó)."
+    }
+  ],
+  "topicSlugs": [
+    "verb-tenses"
+  ]
+}

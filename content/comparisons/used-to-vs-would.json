@@ -1,0 +1,37 @@
+{
+  "slug": "used-to-vs-would",
+  "a": "used to",
+  "b": "would",
+  "explanationMd": "Los dos hablan de **hábitos del pasado** que ya no ocurren (*solía*, o el imperfecto español: *desplegábamos*), pero:\n\n- **used to** sirve para **acciones repetidas y para estados** (be, have, like, know, live, work...). *I used to work at a bank. We used to have a monolith.*\n- **would** solo sirve para **acciones repetidas**, nunca para estados, y suele necesitar que el contexto pasado ya esté claro. *At my first job we would deploy every Friday night.*\n\nNegativa y pregunta de *used to*: *didn't use to*, *Did you use to...?* (sin -d).\n\nNo confundas con **be used to + -ing** (estar acostumbrado a): *I'm used to working with legacy code*.",
+  "pairs": [
+    {
+      "a": "I used to work at a bank.",
+      "b": "Every Friday we would stay late to deploy.",
+      "noteEs": "Estado o situación pasada (solo used to) vs acción repetida (used to o would)."
+    },
+    {
+      "a": "We used to have a monolith.",
+      "b": "We would merge everything on Thursdays.",
+      "noteEs": "'Have' es estado: no se puede usar would. 'Merge' es acción: would vale."
+    },
+    {
+      "a": "I used to like PHP.",
+      "b": "I used to review every PR myself.",
+      "noteEs": "Con verbos de estado (like) solo used to; con acciones, used to (o would)."
+    },
+    {
+      "a": "Did you use to work remotely?",
+      "b": "I didn't use to write tests.",
+      "noteEs": "Pregunta y negativa: use to, sin -d."
+    },
+    {
+      "a": "I used to work late.",
+      "b": "I'm used to working late.",
+      "noteEs": "Solía trabajar hasta tarde (ya no) vs estoy acostumbrado a trabajar hasta tarde (be used to + -ing)."
+    }
+  ],
+  "topicSlugs": [
+    "verb-tenses",
+    "modal-verbs"
+  ]
+}

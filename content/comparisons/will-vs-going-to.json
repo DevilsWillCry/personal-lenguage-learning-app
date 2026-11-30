@@ -1,0 +1,36 @@
+{
+  "slug": "will-vs-going-to",
+  "a": "will",
+  "b": "going to",
+  "explanationMd": "Los dos hablan del futuro, pero no son intercambiables en todos los casos:\n\n- **will**: decisión tomada **en el momento de hablar**, ofrecimientos, promesas y predicciones basadas en opinión. *The build failed? I'll check it.* *I'll send it tomorrow, I promise.* *I think it'll work.*\n- **going to**: **plan o intención** decidida **antes** de hablar, y predicciones con **evidencia** presente. *We're going to migrate next quarter* (ya está decidido). *Look at the CPU, it's going to crash.*\n- **present continuous**: planes ya organizados con hora o con otras personas. *I'm meeting the client on Monday.*\n\nPregunta clave: ¿lo decides ahora mismo? → *will*. ¿Ya lo tenías decidido? → *going to*.",
+  "pairs": [
+    {
+      "a": "A: The tests are failing. B: I'll fix them.",
+      "b": "I'm going to fix the tests this afternoon; I planned it this morning.",
+      "noteEs": "Decisión espontánea vs plan decidido antes."
+    },
+    {
+      "a": "I think the new version will be faster.",
+      "b": "Look at these numbers; the new version is going to be much faster.",
+      "noteEs": "Predicción basada en opinión vs predicción con evidencia."
+    },
+    {
+      "a": "I'll help you with the deploy.",
+      "b": "I'm going to help Ana with the deploy tomorrow.",
+      "noteEs": "Ofrecimiento en el momento vs intención ya decidida."
+    },
+    {
+      "a": "Don't worry, I won't tell anyone.",
+      "b": "We're not going to release this week.",
+      "noteEs": "Promesa vs plan (decisión ya tomada)."
+    },
+    {
+      "a": "Maybe we'll use Rust for the next service.",
+      "b": "We're going to use Rust for the next service. It's decided.",
+      "noteEs": "Posibilidad abierta con will vs plan firme con going to."
+    }
+  ],
+  "topicSlugs": [
+    "verb-tenses"
+  ]
+}

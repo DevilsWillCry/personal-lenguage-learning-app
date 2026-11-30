@@ -1,0 +1,36 @@
+{
+  "slug": "must-vs-have-to",
+  "a": "must",
+  "b": "have to",
+  "explanationMd": "En **afirmativa** son casi sinónimos (obligación): *must* suele expresar una obligación que siente quien habla o una norma escrita; *have to* una obligación externa (reglas, el jefe, el cliente). En conversación se usa mucho más *have to*.\n\nEn **negativa** significan cosas **opuestas**, y aquí está el error típico del hispanohablante:\n- **mustn't** = **prohibido** (no debes hacerlo).\n- **don't have to** = **no es necesario** (puedes hacerlo, pero no hace falta).\n\nAdemás, *must* no tiene pasado ni futuro: se usa *had to* y *will have to*. Y *must* también expresa deducción: *It must be the cache* (seguro que es la caché).",
+  "pairs": [
+    {
+      "a": "You mustn't share your API keys.",
+      "b": "You don't have to share your screen.",
+      "noteEs": "Prohibido compartir las claves vs no hace falta compartir la pantalla."
+    },
+    {
+      "a": "I must finish this before I leave.",
+      "b": "I have to finish this before the client call.",
+      "noteEs": "Obligación que me impongo yo vs obligación externa (el cliente)."
+    },
+    {
+      "a": "Visitors must sign in at reception.",
+      "b": "We have to sign in with 2FA.",
+      "noteEs": "Norma escrita y formal vs obligación práctica en conversación."
+    },
+    {
+      "a": "You mustn't deploy on Fridays.",
+      "b": "You don't have to deploy on Fridays.",
+      "noteEs": "Está prohibido desplegar los viernes vs no es obligatorio desplegar los viernes."
+    },
+    {
+      "a": "It must be a DNS problem.",
+      "b": "We had to restart the server yesterday.",
+      "noteEs": "Must para deducción vs had to como pasado de la obligación (must no tiene pasado)."
+    }
+  ],
+  "topicSlugs": [
+    "modal-verbs"
+  ]
+}

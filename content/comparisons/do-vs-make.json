@@ -1,0 +1,41 @@
+{
+  "slug": "do-vs-make",
+  "a": "do",
+  "b": "make",
+  "explanationMd": "En español los dos son **hacer**, pero en inglés no son intercambiables: van en **colocaciones fijas**.\n\n- **make** = crear, producir, provocar o decidir algo: *make a decision, make a mistake, make a change, make a plan, make progress, make a call, make an effort, make sure, make money, make a suggestion*.\n- **do** = realizar una actividad, tarea o trabajo (sin crear un objeto nuevo), y para hablar de acciones en general: *do a task, do the work, do research, do a code review, do your job, do someone a favor, do your best, do business, do the dishes, What do you do?*\n\nRegla aproximada: si el resultado es algo nuevo (un plan, un cambio, un error), *make*. Si es una actividad o una tarea, *do*. Ante la duda, aprende la colocación entera.",
+  "pairs": [
+    {
+      "a": "We need to make a decision today.",
+      "b": "We need to do the estimation today.",
+      "noteEs": "Make a decision (decidir) vs do + tarea (estimar)."
+    },
+    {
+      "a": "I made a mistake in the query.",
+      "b": "I did a review of the query.",
+      "noteEs": "Make a mistake (cometer un error) vs do a review (realizar una revisión)."
+    },
+    {
+      "a": "Let's make a plan for the migration.",
+      "b": "Let's do the migration this weekend.",
+      "noteEs": "Make a plan (crear un plan) vs do the migration (llevar a cabo la tarea)."
+    },
+    {
+      "a": "Can you make a small change to the config?",
+      "b": "Can you do me a favor?",
+      "noteEs": "Make a change vs do someone a favor."
+    },
+    {
+      "a": "We made good progress this sprint.",
+      "b": "We did a lot of work this sprint.",
+      "noteEs": "Make progress (avanzar) vs do work (trabajar). 'Work' siempre con do."
+    },
+    {
+      "a": "Make sure the tests pass.",
+      "b": "Do your best in the interview.",
+      "noteEs": "Expresiones fijas: make sure (asegurarse) / do your best (hacerlo lo mejor posible)."
+    }
+  ],
+  "topicSlugs": [
+    "sentence-structure"
+  ]
+}

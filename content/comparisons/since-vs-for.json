@@ -1,0 +1,37 @@
+{
+  "slug": "since-vs-for",
+  "a": "since",
+  "b": "for",
+  "explanationMd": "Los dos se traducen a veces por **desde** o **durante**, y los dos van muy a menudo con el **present perfect**.\n\n- **since** + **punto de inicio** (cuándo empezó): *since Monday, since 2021, since the last release, since I joined the team*.\n- **for** + **duración** (cuánto tiempo): *for three days, for two years, for a long time, for ages*.\n\nEn español decimos *trabajo aquí desde 2021* o *llevo tres años aquí* en presente; en inglés va en present perfect: *I've worked here since 2021 / for three years*. *For* también funciona con otros tiempos (*I worked there for two years*), *since* casi siempre va con perfect.\n\nTrampa típica: *desde hace dos años* = **for** two years (es una duración), no *since two years*.",
+  "pairs": [
+    {
+      "a": "I've worked here since 2021.",
+      "b": "I've worked here for three years.",
+      "noteEs": "Desde 2021 (punto de inicio) vs desde hace tres años (duración)."
+    },
+    {
+      "a": "The build has been red since Monday.",
+      "b": "The build has been red for two days.",
+      "noteEs": "Desde el lunes vs desde hace dos días."
+    },
+    {
+      "a": "We've used Kubernetes since the migration.",
+      "b": "We used Kubernetes for a year, then we moved to ECS.",
+      "noteEs": "Since + evento de inicio; for también va con past simple para periodos terminados."
+    },
+    {
+      "a": "I haven't seen her since the conference.",
+      "b": "I haven't seen her for months.",
+      "noteEs": "Desde la conferencia vs desde hace meses."
+    },
+    {
+      "a": "She has been on call since 8 am.",
+      "b": "She has been on call for six hours.",
+      "noteEs": "Since + hora concreta vs for + cantidad de tiempo."
+    }
+  ],
+  "topicSlugs": [
+    "verb-tenses",
+    "prepositions"
+  ]
+}
