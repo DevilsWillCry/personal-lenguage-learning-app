@@ -44,6 +44,7 @@ Questions `{ id, type: comprehension_q | main_idea, prompt, options?, accepted[]
 
 ## `frequency/top.txt`
 One word per line, most frequent first (`#` comments allowed). Used for reading difficulty.
-Licence: the current file is a short hand-written bootstrap list (no third-party data, no licence constraints) and only
-approximates real frequency. Before relying on difficulty scores replace it with an open-licensed list and record the
-source and licence here.
+Licence: top 20,000 words of FrequencyWords (Hermit Dave, OpenSubtitles 2018, `content/2018/en/en_50k.txt`),
+licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). Source URL, licence and attribution are in the
+file header. The list was lowercased, filtered to letters and apostrophes, deduplicated and truncated; counts were dropped.
+It comes from film/TV subtitles, so it favours spoken English and contains some proper names.
