@@ -1,0 +1,103 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ReviewPrompt } from "@lla/shared";
+import { ReviewSession } from "./ReviewSession";
+
+afterEach(() => vi.restoreAllMocks());
+
+const RECALL: ReviewPrompt = {
+  cardId: "c1",
+  cardType: "recall",
+  itemId: "i1",
+  prompt: { kind: "recall", cue: "no (hacer)", pos: "verb" },
+  accepted: ["don't"],
+};
+const PRODUCTION: ReviewPrompt = {
+  cardId: "c2",
+  cardType: "production",
+  itemId: "i2",
+  prompt: {
+    kind: "production", term: "would", meaning: "hypothetical",
+    rubric: ["Did I use it with the correct meaning?", "Is the structure correct?"],
+  },
+};
+
+function mockApi(queue: ReviewPrompt[], post: () => Promise<Response>) {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (url.startsWith("/api/reviews/queue")) return new Response(JSON.stringify(queue), { status: 200 });
+    if (init?.method === "POST") return post();
+    return new Response("{}", { status: 404 });
+  });
+}
+
+function renderSession() {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter><ReviewSession /></MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+const ok = () => Promise.resolve(new Response(JSON.stringify({ nextDue: "2026-03-02T00:00:00Z" }), { status: 200 }));
+
+describe("ReviewSession", () => {
+  it("suggests Good for 'dont' when \"don't\" is accepted", async () => {
+    mockApi([RECALL], ok);
+    renderSession();
+    const input = await screen.findByLabelText("Your answer");
+    fireEvent.change(input, { target: { value: "dont" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(await screen.findByText("Suggested: Good")).toBeInTheDocument();
+    expect(screen.getByText("don't")).toBeInTheDocument();
+  });
+
+  it("lets the user override the suggestion with shortcut keys", async () => {
+    const fetchMock = mockApi([RECALL], ok);
+    renderSession();
+    const input = await screen.findByLabelText("Your answer");
+    fireEvent.change(input, { target: { value: "dont" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await screen.findByText("Suggested: Good");
+    fireEvent.keyDown(window, { key: "2" });
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, i]) => i?.method === "POST")).toBe(true));
+    const [url, init] = fetchMock.mock.calls.find(([, i]) => i?.method === "POST")!;
+    expect(url).toBe("/api/reviews/c1");
+    const body = JSON.parse(init!.body as string);
+    expect(body).toMatchObject({ rating: "hard", responseText: "dont" });
+    expect(await screen.findByText(/Session complete/)).toBeInTheDocument();
+  });
+
+  it("keeps the answer and retries with the same idempotency key after a failure", async () => {
+    let calls = 0;
+    const fetchMock = mockApi([RECALL], () => {
+      calls++;
+      return calls === 1 ? Promise.reject(new TypeError("Failed to fetch")) : ok();
+    });
+    renderSession();
+    const input = await screen.findByLabelText("Your answer");
+    fireEvent.change(input, { target: { value: "dont" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await screen.findByText("Suggested: Good");
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not be saved/i);
+    expect(screen.getByLabelText("Your answer")).toHaveValue("dont");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText(/Session complete/)).toBeInTheDocument();
+    const posts = fetchMock.mock.calls.filter(([, i]) => i?.method === "POST").map(([, i]) => JSON.parse(i!.body as string));
+    expect(posts).toHaveLength(2);
+    expect(posts[1].idempotencyKey).toBe(posts[0].idempotencyKey);
+    expect(posts[1].rating).toBe("good");
+  });
+
+  it("shows the self-assessment rubric on production cards", async () => {
+    mockApi([PRODUCTION], ok);
+    renderSession();
+    fireEvent.click(await screen.findByRole("button", { name: "Show answer" }));
+    expect(screen.getByText("Did I use it with the correct meaning?")).toBeInTheDocument();
+    expect(screen.getByText("Is the structure correct?")).toBeInTheDocument();
+    expect(screen.queryByText(/Suggested:/)).not.toBeInTheDocument();
+  });
+});

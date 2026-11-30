@@ -5,6 +5,7 @@ import { getAiCapabilities } from "./ai/registry";
 import { authRoutes } from "./auth/routes";
 import { requireSession } from "./auth/middleware";
 import type { DB, Env } from "./env";
+import { reviewRoutes } from "./reviews/routes";
 import { dictionaryRoutes, vocabRoutes } from "./vocab/routes";
 
 export type AppEnv = { Bindings: Env; Variables: { db: DB } };
@@ -24,6 +25,7 @@ export function createApp(): Hono<AppEnv> {
   app.route("/api/auth", authRoutes);
   app.route("/api/vocab", vocabRoutes);
   app.route("/api/dictionary", dictionaryRoutes);
+  app.route("/api/reviews", reviewRoutes);
   app.get("/api/ai/capabilities", (c) => c.json(getAiCapabilities(c.env)));
 
   return app;

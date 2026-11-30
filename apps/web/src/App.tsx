@@ -3,6 +3,7 @@ import { RequireAuth } from "./auth/RequireAuth";
 import { AppShell } from "./components/AppShell";
 import { Link } from "react-router-dom";
 import { Login } from "./pages/Login";
+import { ReviewSession } from "./pages/practice/ReviewSession";
 import { VocabCard } from "./pages/vocab/VocabCard";
 import { VocabEditor } from "./pages/vocab/VocabEditor";
 import { VocabList } from "./pages/vocab/VocabList";
@@ -20,6 +21,15 @@ function Library() {
   );
 }
 
+function Practice() {
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-2xl font-semibold">Practice</h2>
+      <Link to="/practice/reviews" className="text-accent">Reviews</Link>
+    </section>
+  );
+}
+
 export function App() {
   return (
     <Routes>
@@ -32,7 +42,8 @@ export function App() {
               <Routes>
                 <Route path="/" element={<Placeholder title="Dashboard" />} />
                 <Route path="/learn" element={<Placeholder title="Learn" />} />
-                <Route path="/practice" element={<Placeholder title="Practice" />} />
+                <Route path="/practice" element={<Practice />} />
+                <Route path="/practice/reviews" element={<ReviewSession />} />
                 <Route path="/library" element={<Library />} />
                 <Route path="/library/vocab" element={<VocabList />} />
                 <Route path="/library/vocab/new" element={<VocabEditor />} />

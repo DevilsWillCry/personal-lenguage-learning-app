@@ -7,8 +7,9 @@ import {
 import { cardStateToRow } from "../db/cards";
 import type { DB } from "../db/client";
 import {
-  commonMistakes, examples, itemRelations, lexicalItems, profile, senses, srsCards,
+  commonMistakes, examples, itemRelations, lexicalItems, senses, srsCards,
 } from "../db/schema";
+import { getProfileSettings } from "../db/profile";
 import { newCardState } from "../domain/srs";
 
 const newId = () => crypto.randomUUID();
@@ -16,8 +17,7 @@ const nil = <T>(v: T | undefined): T | null => v ?? null;
 const MAX_IN = 90; // D1 caps bound parameters per statement (100)
 
 async function dayEnd(db: DB, now: Date): Promise<Date> {
-  const [p] = await db.select({ tz: profile.timezone }).from(profile).limit(1);
-  return localDayBounds(now, p?.tz ?? "Europe/Madrid").end;
+  return localDayBounds(now, (await getProfileSettings(db)).timezone).end;
 }
 
 export async function getItem(db: DB, id: string): Promise<VocabItem | null> {

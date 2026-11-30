@@ -20,6 +20,15 @@ describe("gradeTypedAnswer", () => {
   it("treats contraction and expansion as equal", () => {
     expect(gradeTypedAnswer(["don't"], "do not").correct).toBe(true);
   });
+  it("accepts contractions typed without the apostrophe", () => {
+    expect(gradeTypedAnswer(["don't"], "dont")).toEqual({ correct: true, suggested: "good" });
+    expect(gradeTypedAnswer(["I'm here"], "im here").correct).toBe(true);
+  });
+  it("keeps real words that look like apostrophe-less contractions", () => {
+    expect(normalizeAnswer("its were well")).toBe("its were well");
+    expect(normalizeAnswer("constructor")).toBe("constructor");
+    expect(gradeTypedAnswer(["it's"], "its").correct).toBe(false);
+  });
   it("tolerates one edit in words longer than 6 letters, suggests hard", () => {
     expect(gradeTypedAnswer(["environment"], "enviroment")).toEqual({ correct: true, suggested: "hard" });
   });

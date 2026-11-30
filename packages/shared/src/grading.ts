@@ -49,9 +49,19 @@ export const CONTRACTIONS: Record<string, string> = {
   "y'all": "you all",
 };
 
+/** Apostrophe-less spellings that are real words, so they are never expanded ("its", "were", "well"...). */
+const REAL_WORDS = new Set(["its", "lets", "were", "well", "hell", "shell", "ill", "id", "wed", "shed", "hed"]);
+
+/** "dont" -> "do not": contractions typed without the apostrophe, except real words. */
+const BARE_CONTRACTIONS: Record<string, string> = Object.fromEntries(
+  Object.entries(CONTRACTIONS)
+    .map(([k, v]) => [k.replace(/'/g, ""), v] as const)
+    .filter(([k]) => !REAL_WORDS.has(k)),
+);
+
 /**
  * Lowercase, trim, collapse spaces, unify curly apostrophes, strip punctuation
- * (keeping apostrophes), then expand contractions.
+ * (keeping apostrophes), then expand contractions, also when typed without the apostrophe.
  */
 export function normalizeAnswer(s: string): string {
   const cleaned = s
@@ -65,7 +75,7 @@ export function normalizeAnswer(s: string): string {
     .split(" ")
     .map((w) => w.replace(/^'+|'+$/g, ""))
     .filter(Boolean)
-    .map((w) => CONTRACTIONS[w] ?? w)
+    .map((w) => (Object.hasOwn(CONTRACTIONS, w) ? CONTRACTIONS[w]! : Object.hasOwn(BARE_CONTRACTIONS, w) ? BARE_CONTRACTIONS[w]! : w))
     .join(" ");
 }
 
