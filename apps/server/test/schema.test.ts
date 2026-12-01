@@ -42,3 +42,12 @@ describe("srs_cards CHECK constraint", () => {
     await expect(db.insert(srsCards).values({ ...base, itemId })).rejects.toThrow();
   });
 });
+
+describe("exercise_attempts verified-use lookup", () => {
+  it("uses the verified_use_item_id index", async () => {
+    const plan = await env.DB.prepare(
+      "EXPLAIN QUERY PLAN SELECT id FROM exercise_attempts WHERE verified_use_item_id = ?1 AND is_correct = 1 LIMIT 1",
+    ).bind("i1").all<{ detail: string }>();
+    expect(plan.results.map((r) => r.detail).join("\n")).toMatch(/USING INDEX exercise_attempts_verified_idx/);
+  });
+});

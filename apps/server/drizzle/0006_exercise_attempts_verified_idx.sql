@@ -1,0 +1,1 @@
+CREATE INDEX `exercise_attempts_verified_idx` ON `exercise_attempts` (`verified_use_item_id`);

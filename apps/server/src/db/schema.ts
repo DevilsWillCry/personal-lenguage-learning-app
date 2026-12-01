@@ -284,7 +284,11 @@ export const exerciseAttempts = sqliteTable("exercise_attempts", {
   feedback: text("feedback"),
   verifiedUseItemId: text("verified_use_item_id"),
   createdAt: createdAt(),
-}, (t) => [index("exercise_attempts_exercise_idx").on(t.exerciseId), index("exercise_attempts_created_idx").on(t.createdAt)]);
+}, (t) => [
+  index("exercise_attempts_exercise_idx").on(t.exerciseId),
+  index("exercise_attempts_created_idx").on(t.createdAt),
+  index("exercise_attempts_verified_idx").on(t.verifiedUseItemId),
+]);
 
 export const errorEvents = sqliteTable("error_events", {
   id: id(),
