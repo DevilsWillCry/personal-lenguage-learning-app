@@ -80,10 +80,21 @@ function buildCloze(item: ItemSource, rand: Rand): Built {
   return { prompt: { kind: "cloze", sentence: null, cue: meaningOf(item), translationEs: null }, accepted: [item.term] };
 }
 
+/** Fewest words a sentence needs to make a reconstruction (reorder) card worth doing. */
+export const MIN_RECONSTRUCTION_WORDS = 3;
+
+const wordsOf = (sentence: string) => sentence.split(/\s+/).filter(Boolean);
+
+/** Whether an example sentence can back a reconstruction card. */
+export function isReconstructable(sentence: string): boolean {
+  return wordsOf(sentence).length >= MIN_RECONSTRUCTION_WORDS;
+}
+
 function buildReconstruction(item: ItemSource, rand: Rand): Built {
-  const ex = pickOne(item.examples, rand);
+  const long = item.examples.filter((x) => isReconstructable(x.sentenceEn));
+  const ex = pickOne(long.length ? long : item.examples, rand);
   const sentence = ex?.sentenceEn ?? item.term;
-  const words = sentence.split(/\s+/).filter(Boolean);
+  const words = wordsOf(sentence);
   let shuffled = shuffle(words, rand);
   if (words.length > 1 && shuffled.join(" ") === words.join(" ")) shuffled = [...words.slice(1), words[0]!];
   return { prompt: { kind: "reconstruction", words: shuffled, translationEs: ex?.translationEs ?? null }, accepted: [sentence] };

@@ -177,6 +177,18 @@ describe("POST /api/reviews/:cardId", () => {
     expect(res.status).toBe(200);
     expect(await count("SELECT stability >= 3 n FROM srs_cards WHERE id = 'i-recall'")).toBe(1);
     const types = await env.DB.prepare("SELECT card_type FROM srs_cards WHERE item_id = 'i' ORDER BY card_type").all();
+    expect(types.results.map((r) => r.card_type)).toEqual(["cloze", "production", "recall", "recognition", "reconstruction"]);
+  });
+
+  it("skips the reconstruction card when no example has at least 3 words", async () => {
+    await addItem("s", "run");
+    await getDb(env).update(examples).set({ sentenceEn: "Run fast." }).where(eq(examples.itemId, "s"));
+    const past = new Date(Date.now() - 10 * 86_400_000);
+    await getDb(env).update(srsCards).set({
+      state: 2, stability: 8, difficulty: 5, reps: 3, scheduledDays: 8, lastReview: new Date(past.getTime() - 8 * 86_400_000), due: past,
+    }).where(eq(srsCards.id, "s-recall"));
+    expect((await review("s-recall", { rating: "good", responseText: "run", idempotencyKey: "unlock-key-2" })).status).toBe(200);
+    const types = await env.DB.prepare("SELECT card_type FROM srs_cards WHERE item_id = 's' ORDER BY card_type").all();
     expect(types.results.map((r) => r.card_type)).toEqual(["cloze", "production", "recall", "recognition"]);
   });
 

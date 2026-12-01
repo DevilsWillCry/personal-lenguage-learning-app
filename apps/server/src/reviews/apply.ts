@@ -1,13 +1,13 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { ERROR_TAGS, type ErrorTag, type ReviewInput, type ReviewResult } from "@lla/shared";
+import { ERROR_TAGS, type CardType, type ErrorTag, type ReviewInput, type ReviewResult } from "@lla/shared";
 import { cardRowToState, cardStateToRow } from "../db/cards";
 import type { DB } from "../db/client";
 import { getProfileSettings } from "../db/profile";
-import { activityLog, exercises, lexicalItems, reviewIdempotency, reviewLogs, srsCards } from "../db/schema";
+import { activityLog, examples, exercises, lexicalItems, reviewIdempotency, reviewLogs, srsCards } from "../db/schema";
 import { newCardState, scheduleReview, shouldUnlockAdvanced } from "../domain/srs";
 import { recordError } from "../errors/record";
 import { refreshItemStatus } from "../vocab/status";
-import { parseExerciseAnswer } from "./prompt";
+import { isReconstructable, parseExerciseAnswer } from "./prompt";
 import { AUTO_GRADED_EXERCISES, NEW_REVIEW_ACTIVITY, REVIEW_ACTIVITY } from "./queue";
 
 export class IdempotencyConflictError extends Error {
@@ -85,8 +85,24 @@ async function recordFailure(db: DB, card: CardRow, exercise: AnsweredExercise |
   });
 }
 
+/** Whether some example of the item has at least 3 words to reorder (a reconstruction card needs one). */
+async function hasReconstructableExample(db: DB, itemId: string): Promise<boolean> {
+  const rows = await db.select({ s: examples.sentenceEn }).from(examples).where(eq(examples.itemId, itemId)).limit(50);
+  return rows.some((x) => isReconstructable(x.s));
+}
+
 /**
- * Applies one review. The idempotency row, review log, card update, cloze/production unlock
+ * Unexecuted insert of the item's advanced cards: cloze and production, plus reconstruction when `withReconstruction`.
+ * Existing cards are left alone, so it is safe to repeat.
+ */
+function advancedCardsInsert(db: DB, itemId: string, now: Date, withReconstruction: boolean) {
+  const fresh = cardStateToRow(newCardState(now));
+  const types: CardType[] = ["cloze", "production", ...(withReconstruction ? (["reconstruction"] as const) : [])];
+  return db.insert(srsCards).values(types.map((cardType) => ({ itemId, cardType, ...fresh }))).onConflictDoNothing();
+}
+
+/**
+ * Applies one review. The idempotency row, review log, card update, advanced-card unlock
  * and activity entry are written in a single batch led by the idempotency insert, so a repeated
  * key aborts the whole batch and the stored outcome is returned instead.
  * Returns null when the card does not exist; throws InvalidExerciseError for a foreign `exerciseId`.
@@ -132,11 +148,7 @@ export async function applyReview(db: DB, cardId: string, input: ReviewInput, no
     }),
   ];
   if (card.cardType === "recall" && card.itemId && shouldUnlockAdvanced(after)) {
-    const fresh = cardStateToRow(newCardState(now));
-    stmts.push(db.insert(srsCards).values([
-      { itemId: card.itemId, cardType: "cloze" as const, ...fresh },
-      { itemId: card.itemId, cardType: "production" as const, ...fresh },
-    ]).onConflictDoNothing());
+    stmts.push(advancedCardsInsert(db, card.itemId, now, await hasReconstructableExample(db, card.itemId)));
   }
 
   try {
