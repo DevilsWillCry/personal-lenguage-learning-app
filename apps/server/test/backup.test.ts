@@ -180,6 +180,18 @@ describe("export / import", () => {
     expect(await ok.json()).toEqual({ imported: 1, skipped: 0 });
   });
 
+  it("validates imported profile settings like the settings form (400, nothing written)", async () => {
+    await call("/api/settings");
+    const row = { id: "p9", timezone: "Europe/Madrid", request_retention: 0.9, new_cards_per_day: 10, daily_minutes: 25, created_at: T };
+    for (const bad of [{ timezone: "Mars/Olympus" }, { request_retention: 0.5 }, { new_cards_per_day: 99 }, { new_cards_per_day: 2.5 }, { daily_minutes: 0 }]) {
+      const res = await post("/api/import", { version: 1, table: "profile", rows: [{ ...row, ...bad }] });
+      expect(res.status, JSON.stringify(bad)).toBe(400);
+    }
+    expect((await env.DB.prepare("SELECT timezone FROM profile").all()).results).toEqual([{ timezone: "Europe/Madrid" }]);
+    expect((await call("/api/dashboard?minutes=25")).status).toBe(200);
+    expect((await post("/api/import", { version: 1, table: "profile", rows: [{ ...row, timezone: "America/New_York" }] })).status).toBe(200);
+  });
+
   it("accepts an import batch above the global 64 KB write limit", async () => {
     const body = "x".repeat(100_000);
     const row = { id: "r-big", title: "Big", body, cefr: "B1", topic: "Technology", source_kind: "user", word_count: 1, created_at: T };

@@ -1,5 +1,5 @@
 import { getTableConfig } from "drizzle-orm/sqlite-core";
-import type { ExportRow } from "@lla/shared";
+import { SettingsFields, type ExportRow } from "@lla/shared";
 import { isUserTable, specOf, tableColumns } from "./export";
 
 export class ImportValidationError extends Error {}
@@ -7,6 +7,29 @@ export class ImportValidationError extends Error {}
 export type ImportResult = { imported: number; skipped: number };
 
 const q = (name: string) => `"${name}"`;
+
+/** Profile columns that the settings form edits, checked with the same rules (a bad timezone would break every page). */
+const PROFILE_SETTINGS: Record<string, keyof typeof SettingsFields.shape> = {
+  declared_level: "declaredLevel",
+  target_level: "targetLevel",
+  professional_goal: "professionalGoal",
+  daily_minutes: "dailyMinutes",
+  timezone: "timezone",
+  request_retention: "requestRetention",
+  new_cards_per_day: "newCardsPerDay",
+};
+
+/** Field-level checks beyond column names; returns the problem, or null when the row is fine. */
+function rowProblem(table: string, row: ExportRow): string | null {
+  if (table !== "profile") return null;
+  const settings = Object.fromEntries(
+    Object.entries(PROFILE_SETTINGS).filter(([col]) => col in row).map(([col, key]) => [key, row[col]]),
+  );
+  const parsed = SettingsFields.partial().safeParse(settings);
+  if (parsed.success) return null;
+  const issue = parsed.error.issues[0]!;
+  return `invalid ${String(issue.path[0])}: ${issue.message}`;
+}
 
 /**
  * Merges one batch of exported rows, in a single D1 batch (all or nothing). It never deletes user rows:
@@ -16,7 +39,8 @@ const q = (name: string) => `"${name}"`;
  *   estimates a fresh database creates); any other clash is skipped (`ON CONFLICT DO NOTHING`);
  * - a foreign key pointing at a missing row (e.g. its parent was skipped, or the seed is not loaded): skipped;
  * - seed rows in mixed tables (spec `keep`): skipped;
- * - `profile` is a singleton: the imported row replaces any other profile row.
+ * - `profile` is a singleton: the imported row replaces any other profile row; its settings must pass the
+ *   settings form rules (`SettingsFields`), or the batch is rejected.
  * Only known user tables and their own column names are accepted, so names can be interpolated safely.
  */
 export async function importRows(d1: D1Database, table: string, rows: ExportRow[]): Promise<ImportResult> {
@@ -34,6 +58,8 @@ export async function importRows(d1: D1Database, table: string, rows: ExportRow[
     const bad = cols.find((c) => !allowed.has(c));
     if (bad) throw new ImportValidationError(`Row ${i}: unknown column "${bad}" for ${table}`);
     if (typeof row.id !== "string" || !row.id) throw new ImportValidationError(`Row ${i}: missing id`);
+    const problem = rowProblem(table, row);
+    if (problem) throw new ImportValidationError(`Row ${i}: ${problem}`);
     return spec.keep ? spec.keep(row) : true;
   });
 

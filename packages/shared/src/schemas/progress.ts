@@ -14,7 +14,8 @@ export function isValidTimeZone(tz: string): boolean {
 }
 
 /** Partial update of the editable settings; at least one field. */
-export const SettingsInput = z.object({
+/** Every editable setting with its rules; also checks imported profile rows. */
+export const SettingsFields = z.object({
   declaredLevel: z.enum(CEFR_LEVELS),
   targetLevel: z.enum(CEFR_LEVELS),
   professionalGoal: z.string().trim().max(500).nullable(),
@@ -22,7 +23,8 @@ export const SettingsInput = z.object({
   timezone: z.string().min(1).max(64).refine(isValidTimeZone, "Unknown time zone"),
   requestRetention: z.number().min(0.8).max(0.97),
   newCardsPerDay: z.number().int().min(0).max(50),
-}).partial().strict().refine((v) => Object.keys(v).length > 0, "Nothing to update");
+});
+export const SettingsInput = SettingsFields.partial().strict().refine((v) => Object.keys(v).length > 0, "Nothing to update");
 export type SettingsInput = z.infer<typeof SettingsInput>;
 
 export type SettingsResponse = {
