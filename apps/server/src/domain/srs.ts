@@ -88,13 +88,17 @@ export function scheduleReview(
   return { card: after, log: { before: card, after } };
 }
 
+let curve: ReturnType<typeof fsrs> | undefined;
+
 /**
  * FSRS probability of recalling the card at `now`: the lower, the more forgotten. 0 for new cards and for cards
  * without a last review (nothing to measure from).
  */
 export function retrievability(card: CardState, now: Date): number {
   if (card.state === "new" || !card.lastReview) return 0;
-  return fsrs().retrievability(toFsrs(card), now);
+  // The forgetting curve does not depend on the requested retention: one scheduler serves every call.
+  curve ??= fsrs();
+  return curve.retrievability(toFsrs(card), now);
 }
 
 export function shouldUnlockAdvanced(recall: CardState): boolean {
