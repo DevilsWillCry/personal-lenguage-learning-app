@@ -95,6 +95,11 @@ describe("Dashboard", () => {
     expect(await screen.findByRole("button", { name: "Start" })).toBeInTheDocument();
   });
 
+  it("passes the plan's new-card count to the review session", () => {
+    expect(blockHref({ kind: "new_words", minutes: 5, reasonEs: "x", target: { count: 4 } })).toBe("/practice/reviews?newLimit=4");
+    expect(blockHref({ kind: "new_words", minutes: 5, reasonEs: "x" })).toBe("/practice/reviews");
+  });
+
   it("sends vocabulary reinforcement to the personal dictionary", () => {
     expect(blockHref({ kind: "vocab_reinforcement", minutes: 5, reasonEs: "x", target: { cefr: "B1" } })).toBe("/library/vocab");
   });

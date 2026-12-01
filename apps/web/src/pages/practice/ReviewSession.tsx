@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { gradeTypedAnswer, RATINGS, type Rating, type ReviewInput, type ReviewPrompt } from "@lla/shared";
 import { reviewKeys, submitReview, useReviewQueue } from "../../api/reviews";
 import { vocabKeys } from "../../api/vocab";
@@ -195,9 +195,16 @@ function CardRunner({ card, onDone }: { card: ReviewPrompt; onDone: () => void }
   );
 }
 
+/** `?newLimit=N` (from the plan's new-words block): a non-negative integer, otherwise ignored. */
+function parseNewLimit(raw: string | null): number | undefined {
+  if (raw === null || !/^\d+$/.test(raw)) return undefined;
+  return Number(raw);
+}
+
 export function ReviewSession() {
   const qc = useQueryClient();
-  const { data, isLoading, isError, refetch, isFetching } = useReviewQueue();
+  const [params] = useSearchParams();
+  const { data, isLoading, isError, refetch, isFetching } = useReviewQueue(parseNewLimit(params.get("newLimit")));
   const [index, setIndex] = useState(0);
   const [reviewed, setReviewed] = useState(0);
 

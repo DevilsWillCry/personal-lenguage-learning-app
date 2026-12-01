@@ -27,11 +27,11 @@ describe("buildQueue", () => {
     expect(q.map((c) => c.itemId).join("")).toBe("ABABA");
   });
 
-  it("puts due cards first, ordered by due", () => {
+  it("puts due cards first, in the priority order given", () => {
     const due = [card("c", "C", "recall", 30), card("a", "A", "recall", 10), card("b", "B", "recall", 20)];
     const fresh = [card("n1", "N", "recognition", 0)];
     const q = buildQueue(due, fresh, 10, 0);
-    expect(q.map((c) => c.cardId)).toEqual(["a", "b", "c", "n1"]);
+    expect(q.map((c) => c.cardId)).toEqual(["c", "a", "b", "n1"]);
   });
 
   it("alternates card types when items allow it", () => {

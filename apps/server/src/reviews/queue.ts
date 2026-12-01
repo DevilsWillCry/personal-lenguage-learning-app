@@ -1,8 +1,10 @@
 import { and, asc, count, eq, gte, inArray, lt, ne } from "drizzle-orm";
 import { localDayBounds, type CardType, type ReviewPrompt } from "@lla/shared";
+import { cardRowToState, type CardStateColumns } from "../db/cards";
 import type { DB } from "../db/client";
 import { getProfileSettings } from "../db/profile";
 import { activityLog, examples, exercises, lexicalItems, senses, srsCards } from "../db/schema";
+import { retrievability } from "../domain/srs";
 import { buildPrompt, type ItemSource } from "./prompt";
 
 export type QueueCard = { cardId: string; itemId: string; cardType: CardType; due: Date };
@@ -42,12 +44,26 @@ function interleave(pool: QueueCard[], last: QueueCard | undefined, out: QueueCa
   }
 }
 
-/** Due cards first (by due date), then at most `newLimit - newDoneToday` new cards, interleaved by item and type. */
+/**
+ * Due cards first, in the priority order given (see `orderByRetrievability`), then at most `newLimit - newDoneToday`
+ * new cards, interleaved by item and type.
+ */
 export function buildQueue(due: QueueCard[], fresh: QueueCard[], newLimit: number, newDoneToday: number): QueueCard[] {
   const out: QueueCard[] = [];
-  interleave([...due].sort((a, b) => a.due.getTime() - b.due.getTime()), undefined, out);
+  interleave(due, undefined, out);
   interleave(fresh.slice(0, Math.max(0, newLimit - newDoneToday)), out.at(-1), out);
   return out;
+}
+
+/** Most due cards read to pick the session's most forgotten ones (SQL keeps the oldest due; JS ranks them). */
+export const DUE_SCAN = 200;
+
+/** Lowest FSRS retrievability first (the most forgotten), ties by due date. */
+export function orderByRetrievability<T extends CardStateColumns>(rows: T[], now: Date): T[] {
+  return rows
+    .map((r) => ({ r, p: retrievability(cardRowToState(r), now) }))
+    .sort((a, b) => a.p - b.p || a.r.due.getTime() - b.r.due.getTime())
+    .map((x) => x.r);
 }
 
 const cardCols = {
@@ -92,11 +108,12 @@ async function loadTopicExercises(db: DB, topicIds: string[]) {
 }
 
 /**
- * Today's review queue (user's local day): due cards, then new cards within the daily limit.
+ * Today's review queue (user's local day): due cards, most forgotten first (lowest FSRS retrievability among the
+ * `DUE_SCAN` oldest due), then new cards within the daily limit and, when given, the session's `sessionNewLimit`.
  * Grammar cards get a random auto-gradable exercise of their topic, different from the last one,
  * which is stored as `last_exercise_id`.
  */
-export async function loadQueue(db: DB, now: Date, limit: number): Promise<ReviewPrompt[]> {
+export async function loadQueue(db: DB, now: Date, limit: number, sessionNewLimit?: number): Promise<ReviewPrompt[]> {
   const settings = await getProfileSettings(db);
   const { start, end } = localDayBounds(now, settings.timezone);
 
@@ -105,12 +122,13 @@ export async function loadQueue(db: DB, now: Date, limit: number): Promise<Revie
     .from(activityLog)
     .where(and(eq(activityLog.activityType, NEW_REVIEW_ACTIVITY), gte(activityLog.createdAt, start), lt(activityLog.createdAt, end)));
   const newDoneToday = done?.n ?? 0;
-  const newRemaining = Math.max(0, settings.newCardsPerDay - newDoneToday);
+  const newRemaining = Math.max(0, Math.min(sessionNewLimit ?? Infinity, settings.newCardsPerDay - newDoneToday));
 
   const active = and(eq(srsCards.suspended, false), ne(srsCards.cardType, "audio"));
-  const dueRows: CardRow[] = await db.select(cardCols).from(srsCards)
+  const dueScan = await db.select().from(srsCards)
     .where(and(active, ne(srsCards.state, 0), lt(srsCards.due, end)))
-    .orderBy(asc(srsCards.due)).limit(limit);
+    .orderBy(asc(srsCards.due)).limit(Math.max(limit, DUE_SCAN));
+  const dueRows: CardRow[] = orderByRetrievability(dueScan, now).slice(0, limit);
   const freshRows: CardRow[] = newRemaining > 0
     ? await db.select(cardCols).from(srsCards)
       .where(and(active, eq(srsCards.state, 0)))
@@ -118,7 +136,7 @@ export async function loadQueue(db: DB, now: Date, limit: number): Promise<Revie
     : [];
 
   const byId = new Map([...dueRows, ...freshRows].map((r) => [r.id, r]));
-  const ordered = buildQueue(dueRows.map(toQueueCard), freshRows.map(toQueueCard), settings.newCardsPerDay, newDoneToday)
+  const ordered = buildQueue(dueRows.map(toQueueCard), freshRows.map(toQueueCard), newRemaining, 0)
     .slice(0, limit)
     .map((q) => byId.get(q.cardId)!);
 

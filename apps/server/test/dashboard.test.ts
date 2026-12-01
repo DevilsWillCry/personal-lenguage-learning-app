@@ -128,6 +128,14 @@ describe("GET /api/dashboard", () => {
     expect(d.dueToday).toBe(1);
     expect(d.plan.reduce((a, b) => a + b.minutes, 0)).toBe(15);
   });
+
+  it("counts new grammar cards as available new cards, like the review queue", async () => {
+    const db = getDb(env);
+    await db.insert(grammarTopics).values({ id: "gt2", slug: "modals", category: "Modal Verbs", cefr: "B1", title: "Modals" });
+    await db.insert(srsCards).values({ grammarTopicId: "gt2", cardType: "grammar_cloze", ...cardStateToRow(newCardState(new Date())) });
+    const d = await dashboard();
+    expect(d.plan.find((b) => b.kind === "new_words")?.target?.count).toBe(1);
+  });
 });
 
 describe("study sessions", () => {

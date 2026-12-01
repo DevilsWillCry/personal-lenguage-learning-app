@@ -45,9 +45,10 @@ dashboardRoutes.get("/", async (c) => {
     db.select().from(profile).limit(1),
     db.select().from(skillEstimates).limit(20),
     db.select({ n: count() }).from(srsCards).where(and(activeCards, ne(srsCards.state, 0), lt(srsCards.due, today.end))),
-    // Only "is there enough" matters for the plan, so the scan stops at today's quota.
+    // Only "is there enough" matters for the plan, so the scan stops at today's quota. Same pool as the review
+    // queue's new cards: vocabulary and grammar.
     db.select({ id: srsCards.id }).from(srsCards)
-      .where(and(activeCards, eq(srsCards.state, 0), isNotNull(srsCards.itemId))).limit(Math.max(1, settings.newCardsPerDay)),
+      .where(and(activeCards, eq(srsCards.state, 0))).limit(Math.max(1, settings.newCardsPerDay)),
     db.select({ n: count() }).from(activityLog)
       .where(and(eq(activityLog.activityType, NEW_REVIEW_ACTIVITY), gte(activityLog.createdAt, today.start), lt(activityLog.createdAt, today.end))),
     recurringErrorsQuery(db, now),

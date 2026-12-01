@@ -33,10 +33,10 @@ function mockApi(queue: ReviewPrompt[], post: () => Promise<Response>) {
   });
 }
 
-function renderSession() {
+function renderSession(url = "/practice/reviews") {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter><ReviewSession /></MemoryRouter>
+      <MemoryRouter initialEntries={[url]}><ReviewSession /></MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -44,6 +44,20 @@ function renderSession() {
 const ok = () => Promise.resolve(new Response(JSON.stringify({ nextDue: "2026-03-02T00:00:00Z" }), { status: 200 }));
 
 describe("ReviewSession", () => {
+  it("asks the queue for the plan's new-card count when the URL carries one", async () => {
+    const fetchMock = mockApi([RECALL], ok);
+    renderSession("/practice/reviews?newLimit=3");
+    await screen.findByLabelText("Your answer");
+    expect(String(fetchMock.mock.calls[0]![0])).toBe("/api/reviews/queue?limit=50&newLimit=3");
+  });
+
+  it("asks for the default queue without a newLimit", async () => {
+    const fetchMock = mockApi([RECALL], ok);
+    renderSession();
+    await screen.findByLabelText("Your answer");
+    expect(String(fetchMock.mock.calls[0]![0])).toBe("/api/reviews/queue?limit=50");
+  });
+
   it("suggests Good for 'dont' when \"don't\" is accepted", async () => {
     mockApi([RECALL], ok);
     renderSession();

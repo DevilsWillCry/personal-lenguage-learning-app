@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newCardState, scheduleReview, shouldUnlockAdvanced } from "../../src/domain/srs";
+import { newCardState, retrievability, scheduleReview, shouldUnlockAdvanced } from "../../src/domain/srs";
 
 const t0 = new Date("2026-03-01T10:00:00Z");
 const day = 86_400_000;
@@ -55,5 +55,17 @@ describe("shouldUnlockAdvanced", () => {
   it("needs stability >= 3", () => {
     expect(shouldUnlockAdvanced({ ...s, stability: 2.99 })).toBe(false);
     expect(shouldUnlockAdvanced({ ...s, stability: 3 })).toBe(true);
+  });
+});
+
+describe("retrievability", () => {
+  it("is 0 for new cards and decays with time since the last review", () => {
+    const now = new Date("2026-03-01T10:00:00Z");
+    const card = { ...newCardState(now), state: "review" as const, stability: 5, reps: 2, lastReview: now };
+    expect(retrievability(newCardState(now), now)).toBe(0);
+    const soon = retrievability(card, new Date(now.getTime() + 2 * 86_400_000));
+    const late = retrievability(card, new Date(now.getTime() + 20 * 86_400_000));
+    expect(soon).toBeGreaterThan(late);
+    expect(late).toBeGreaterThan(0);
   });
 });

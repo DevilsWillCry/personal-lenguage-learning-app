@@ -10,7 +10,7 @@ export const reviewRoutes = new Hono<AppEnv>();
 reviewRoutes.get("/queue", async (c) => {
   const parsed = ReviewQueueQuery.safeParse(c.req.query());
   if (!parsed.success) return c.json({ message: "Invalid query", issues: parsed.error.issues }, 400);
-  return c.json(await loadQueue(getDb(c.env), new Date(), parsed.data.limit));
+  return c.json(await loadQueue(getDb(c.env), new Date(), parsed.data.limit, parsed.data.newLimit));
 });
 
 reviewRoutes.post("/:cardId", async (c) => {

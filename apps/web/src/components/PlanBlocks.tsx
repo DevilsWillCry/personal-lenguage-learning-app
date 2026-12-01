@@ -14,8 +14,10 @@ const TITLE: Record<PlanBlock["kind"], string> = {
 export function blockHref(b: PlanBlock): string {
   switch (b.kind) {
     case "reviews":
-    case "new_words":
       return "/practice/reviews";
+    case "new_words":
+      // The session takes the plan's new-card count (halved when fatigued), not the whole daily limit.
+      return b.target?.count !== undefined ? `/practice/reviews?newLimit=${b.target.count}` : "/practice/reviews";
     case "grammar_reinforcement":
       return b.target?.slug ? `/learn/grammar/${encodeURIComponent(b.target.slug)}` : "/learn";
     case "vocab_reinforcement":

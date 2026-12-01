@@ -3,6 +3,8 @@ import { RATINGS, type CardType } from "../enums";
 
 export const ReviewQueueQuery = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(50),
+  /** New cards for this session (the plan's new-words count); still capped by what the daily limit leaves. */
+  newLimit: z.coerce.number().int().min(0).optional(),
 });
 
 export const ReviewInput = z.object({

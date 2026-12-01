@@ -87,6 +87,31 @@ describe("review queue", () => {
     expect(q.filter((p) => p.cardId.startsWith("n"))).toHaveLength(1);
   });
 
+  it("caps new cards by the newLimit query (the plan's count) within the daily limit", async () => {
+    for (const id of ["n1", "n2", "n3"]) await addItem(id, id);
+    const ids = async (qs: string) => ((await (await call(`/api/reviews/queue${qs}`)).json()) as ReviewPrompt[]).map((p) => p.itemId);
+    expect(new Set(await ids("?newLimit=1")).size).toBe(1);
+    expect(new Set(await ids("?newLimit=0")).size).toBe(0);
+    expect(new Set(await ids("")).size).toBe(3);
+    expect((await call("/api/reviews/queue?newLimit=-1")).status).toBe(400);
+    expect((await call("/api/reviews/queue?newLimit=1.5")).status).toBe(400);
+  });
+
+  it("orders due cards by lowest retrievability first", async () => {
+    const db = getDb(env);
+    const now = new Date("2026-03-10T10:00:00Z");
+    const day = 86_400_000;
+    await db.insert(lexicalItems).values([{ id: "a", term: "a", lemma: "a" }, { id: "b", term: "b", lemma: "b" }]);
+    const base = { ...cardStateToRow(newCardState(now)), state: 2, reps: 3, difficulty: 5 };
+    await db.insert(srsCards).values([
+      // Due earlier, but stable: barely below its target retention.
+      { id: "a-recall", itemId: "a", cardType: "recall", ...base, stability: 100, lastReview: new Date(now.getTime() - 101 * day), due: new Date(now.getTime() - 2 * day) },
+      // Due later, but short stability and long unseen: much more forgotten.
+      { id: "b-recall", itemId: "b", cardType: "recall", ...base, stability: 1, lastReview: new Date(now.getTime() - 20 * day), due: new Date(now.getTime() - day) },
+    ]);
+    expect((await loadQueue(db, now, 50)).map((p) => p.cardId)).toEqual(["b-recall", "a-recall"]);
+  });
+
   it("GET returns prompts; production cards carry no accepted answers", async () => {
     await addItem("w", "help");
     await getDb(env).insert(srsCards).values({ id: "w-prod", itemId: "w", cardType: "production", ...cardStateToRow(newCardState(new Date())) });
