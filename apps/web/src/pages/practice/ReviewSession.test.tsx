@@ -3,7 +3,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReviewPrompt } from "@lla/shared";
-import { ReviewSession } from "./ReviewSession";
+import { ApiError } from "../../api/client";
+import { isFinalFailure, ReviewSession } from "./ReviewSession";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -104,6 +105,38 @@ describe("ReviewSession", () => {
     expect(posts).toHaveLength(2);
     expect(posts[1].idempotencyKey).toBe(posts[0].idempotencyKey);
     expect(posts[1].rating).toBe("good");
+  });
+
+  const answerAndAccept = async () => {
+    const input = await screen.findByLabelText("Your answer");
+    fireEvent.change(input, { target: { value: "dont" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await screen.findByText("Suggested: Good");
+    fireEvent.keyDown(window, { key: "Enter" });
+  };
+
+  it("skips a card the server rejects (4xx) with a short message instead of retrying forever", async () => {
+    const fetchMock = mockApi([RECALL, PRODUCTION], () => Promise.resolve(new Response(JSON.stringify({ message: "Card not found" }), { status: 404 })));
+    renderSession();
+    await answerAndAccept();
+    expect(await screen.findByRole("status")).toHaveTextContent(/could not be saved and was skipped/i);
+    expect(await screen.findByRole("button", { name: "Show answer" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(fetchMock.mock.calls.filter(([, i]) => i?.method === "POST")).toHaveLength(1);
+  });
+
+  it("treats only lasting 4xx rejections as final", () => {
+    expect([400, 404, 409, 413].map((n) => isFinalFailure(new ApiError(n, "x")))).toEqual([true, true, true, true]);
+    expect([401, 408, 429, 500, 503].map((n) => isFinalFailure(new ApiError(n, "x")))).toEqual([false, false, false, false, false]);
+    expect(isFinalFailure(new TypeError("Failed to fetch"))).toBe(false);
+  });
+
+  it.each([500, 429, 408])("keeps the retry for a %i response", async (status) => {
+    mockApi([RECALL], () => Promise.resolve(new Response("{}", { status })));
+    renderSession();
+    await answerAndAccept();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not be saved/i);
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 
   it("sends the answered exerciseId for grammar cards", async () => {

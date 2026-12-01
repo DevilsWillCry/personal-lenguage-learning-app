@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { gradeTypedAnswer, RATINGS, type Rating, type ReviewInput, type ReviewPrompt } from "@lla/shared";
+import { ApiError } from "../../api/client";
 import { reviewKeys, submitReview, useReviewQueue } from "../../api/reviews";
 import { vocabKeys } from "../../api/vocab";
 import { ClozeCard } from "./cards/ClozeCard";
@@ -31,8 +32,19 @@ function CardFace({ card, revealed }: { card: ReviewPrompt; revealed: boolean })
   }
 }
 
-/** One card: answer, reveal with a suggested rating, then rate. Failed saves keep the answer and reuse the key. */
-function CardRunner({ card, onDone }: { card: ReviewPrompt; onDone: () => void }) {
+/**
+ * A rejected request that will fail the same way again: 4xx except timeout (408), rate limit (429) and
+ * expired session (401, which redirects to the login and should keep the answer for later).
+ */
+export function isFinalFailure(err: unknown): boolean {
+  return err instanceof ApiError && err.status >= 400 && err.status < 500 && ![401, 408, 429].includes(err.status);
+}
+
+/**
+ * One card: answer, reveal with a suggested rating, then rate. Failed saves keep the answer and reuse the key;
+ * a save the server rejects for good skips the card (`onSkip`).
+ */
+function CardRunner({ card, onDone, onSkip }: { card: ReviewPrompt; onDone: () => void; onSkip: () => void }) {
   const typed = card.accepted !== undefined;
   const hasInput = typed || card.cardType === "production";
   const [answer, setAnswer] = useState("");
@@ -59,7 +71,8 @@ function CardRunner({ card, onDone }: { card: ReviewPrompt; onDone: () => void }
     try {
       await submitReview(card.cardId, payload);
       onDone();
-    } catch {
+    } catch (err) {
+      if (isFinalFailure(err)) return onSkip();
       setFailed(true);
       setSaving(false);
     }
@@ -207,6 +220,7 @@ export function ReviewSession() {
   const { data, isLoading, isError, refetch, isFetching } = useReviewQueue(parseNewLimit(params.get("newLimit")));
   const [index, setIndex] = useState(0);
   const [reviewed, setReviewed] = useState(0);
+  const [skipped, setSkipped] = useState(false);
 
   if (isLoading) return <p>Loading reviews...</p>;
   if (isError) {
@@ -224,7 +238,13 @@ export function ReviewSession() {
   const done = () => {
     setReviewed((n) => n + 1);
     setIndex((i) => i + 1);
+    setSkipped(false);
     void qc.invalidateQueries({ queryKey: vocabKeys.all });
+  };
+
+  const skip = () => {
+    setIndex((i) => i + 1);
+    setSkipped(true);
   };
 
   const more = async () => {
@@ -238,8 +258,9 @@ export function ReviewSession() {
         <h2 className="text-2xl font-semibold">Reviews</h2>
         {current && <span className="text-sm opacity-70">{index + 1} / {cards.length}</span>}
       </header>
+      {skipped && <p role="status" className="text-sm opacity-80">The last card could not be saved and was skipped.</p>}
       {current ? (
-        <CardRunner key={`${current.cardId}-${index}`} card={current} onDone={done} />
+        <CardRunner key={`${current.cardId}-${index}`} card={current} onDone={done} onSkip={skip} />
       ) : (
         <div className="flex flex-col gap-3">
           <p>{reviewed ? `Session complete. You reviewed ${reviewed} card${reviewed === 1 ? "" : "s"}.` : "Nothing to review right now."}</p>
