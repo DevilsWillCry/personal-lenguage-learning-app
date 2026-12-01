@@ -257,7 +257,7 @@ export const reviewIdempotency = sqliteTable("review_idempotency", {
   key: text("key").primaryKey(),
   cardId: text("card_id").notNull(),
   createdAt: createdAt(),
-});
+}, (t) => [index("review_idempotency_created_idx").on(t.createdAt)]);
 
 // --- Exercises & errors ---------------------------------------------------
 
@@ -364,4 +364,10 @@ export const backupState = sqliteTable("backup_state", {
   progress: text("progress", { mode: "json" }).notNull(),
   startedAt: ts("started_at").notNull(),
   doneAt: ts("done_at"),
+});
+
+/** Last local date (YYYY-MM-DD) each once-a-day cron job completed (id `daily`: snapshot + pruning). */
+export const cronState = sqliteTable("cron_state", {
+  id: text("id").primaryKey(),
+  date: text("date").notNull(),
 });

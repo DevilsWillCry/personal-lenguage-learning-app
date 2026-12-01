@@ -1,15 +1,31 @@
 import { EXPORT_VERSION, localDate, USER_TABLES, type ExportRow } from "@lla/shared";
 import { DEFAULT_SETTINGS } from "../db/profile";
 import type { Env } from "../env";
-import { snapshotSkillEstimates } from "../progress/snapshot";
+import { MAINTENANCE_QUERY_BUDGET, runMaintenance } from "./maintenance";
 import { pageStatement } from "./export";
 
 export const BACKUP_ROOT = "backups/";
 export const KEEP_BACKUPS = 14;
-/** Pages (of up to 500 rows; 20 for readings) read per cron run, and the most page queries a run makes. */
-export const PAGES_PER_RUN = 6;
-/** D1 statements per run: state + profile read, at most one query per table touched, and the state write. */
-export const BACKUP_QUERY_BUDGET = 2 + PAGES_PER_RUN + 1;
+/**
+ * Pages (of up to 500 rows; 20 for readings) read per cron run, and the most page queries a run makes. Kept low
+ * for the free plan's 10 ms CPU limit; `BACKUP_PAGES_PER_RUN` (1-6) overrides it.
+ */
+export const DEFAULT_PAGES_PER_RUN = 3;
+export const MAX_PAGES_PER_RUN = 6;
+/** D1 statements per run at the most pages: state + profile read, one query per table touched, the state write. */
+export const BACKUP_QUERY_BUDGET = 2 + MAX_PAGES_PER_RUN + 1;
+/** D1 statements per cron invocation: the daily steps plus one backup step. */
+export const CRON_QUERY_BUDGET = MAINTENANCE_QUERY_BUDGET + BACKUP_QUERY_BUDGET;
+
+/** Pages per run from `BACKUP_PAGES_PER_RUN`: an integer 1-6, otherwise the default (with a warning). */
+export function pagesPerRun(env: Pick<Env, "BACKUP_PAGES_PER_RUN">): number {
+  const raw = env.BACKUP_PAGES_PER_RUN;
+  if (raw === undefined) return DEFAULT_PAGES_PER_RUN;
+  const n = Number(raw);
+  if (raw.trim() !== "" && Number.isInteger(n) && n >= 1 && n <= MAX_PAGES_PER_RUN) return n;
+  console.warn(`BACKUP_PAGES_PER_RUN must be an integer from 1 to ${MAX_PAGES_PER_RUN}; using ${DEFAULT_PAGES_PER_RUN}`);
+  return DEFAULT_PAGES_PER_RUN;
+}
 
 type TableProgress = { rows: number; chunks: string[] };
 
@@ -29,13 +45,13 @@ const json = { httpMetadata: { contentType: "application/json" } };
 
 /**
  * One step of the chunked daily backup to R2. The cron fires every 10 minutes from 03:00 to 03:50; each run reads at
- * most `PAGES_PER_RUN` pages (current table first, then the following ones), writes each page as `backups/YYYY-MM-DD/<table>-<n>.json` and saves the
+ * most `pagesPerRun(env)` pages (current table first, then the following ones), writes each page as `backups/YYYY-MM-DD/<table>-<n>.json` and saves the
  * cursor in `backup_state`. When the last table is written it puts `manifest.json` (the completion mark) and prunes
  * to the newest 14 complete sets. An unfinished set is resumed (even on a later night) before a new one starts.
  * The set is not a point-in-time snapshot: `pnpm backup:pull` and D1 Time Travel are the authoritative backups.
  * Returns true when no work is pending (set complete, or no `BACKUPS` binding).
  */
-export async function runBackup(env: Pick<Env, "DB" | "BACKUPS">, now: Date): Promise<boolean> {
+export async function runBackup(env: Pick<Env, "DB" | "BACKUPS" | "BACKUP_PAGES_PER_RUN">, now: Date): Promise<boolean> {
   const bucket = env.BACKUPS;
   if (!bucket) {
     console.log("backup skipped: no BACKUPS R2 binding");
@@ -60,8 +76,9 @@ export async function runBackup(env: Pick<Env, "DB" | "BACKUPS">, now: Date): Pr
 
   // Page budget, spent on the current table first: one statement reads all the pages it may still take
   // (LIMIT pages × size). Only when that table is exhausted does the run move on to the next one.
-  let pagesLeft = PAGES_PER_RUN;
-  for (let reads = 0; reads < PAGES_PER_RUN && pagesLeft > 0 && st.tableIdx < USER_TABLES.length; reads++) {
+  const pages = pagesPerRun(env);
+  let pagesLeft = pages;
+  for (let reads = 0; reads < pages && pagesLeft > 0 && st.tableIdx < USER_TABLES.length; reads++) {
     const table = USER_TABLES[st.tableIdx]!;
     const requested = pagesLeft;
     const { stmt, size } = pageStatement(d1, table, st.cursor ?? undefined, requested);
@@ -134,12 +151,13 @@ export async function pruneBackups(bucket: R2Bucket): Promise<void> {
 }
 
 /**
- * Cron entry point: the skill snapshot (idempotent, so only the first run of the local day writes) and one backup
- * step. Every step runs; failures are rethrown together so they show up in the Workers cron dashboard.
+ * Cron entry point: the once-a-day steps (skill snapshot and pruning; later runs the same local day skip them) and
+ * one backup step, within `CRON_QUERY_BUDGET` statements. Every step runs; failures are rethrown together so they
+ * show up in the Workers cron dashboard.
  */
 export async function runDaily(env: Env, now: Date): Promise<void> {
   const errors: unknown[] = [];
-  for (const step of [() => snapshotSkillEstimates(env, now), () => runBackup(env, now)]) {
+  for (const step of [() => runMaintenance(env, now), () => runBackup(env, now)]) {
     try {
       await step();
     } catch (err) {

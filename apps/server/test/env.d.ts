@@ -8,6 +8,7 @@ declare global {
       APP_PASSWORD_HASH: string;
       SESSION_SECRET: string;
       PBKDF2_ITERATIONS?: string;
+      BACKUP_PAGES_PER_RUN?: string;
       BACKUPS: R2Bucket;
     }
   }

@@ -67,12 +67,33 @@ pnpm run deploy
     such as the skill estimates a fresh database creates, which the imported rows replace; the profile is replaced;
   - rows whose parent is missing are skipped, so load the seed first (`pnpm seed` / `pnpm seed:remote`): user rows
     can point at seeded grammar topics, exercises and readings. The result reports imported and skipped rows.
-- **Automatic copy:** a cron every 10 minutes from 03:00 to 03:50 UTC snapshots the skill estimates (once per day)
-  and writes the export to R2 in chunks, a few pages per run, as `backups/YYYY-MM-DD/<table>-<n>.json`.
-  `manifest.json` is written last and marks a complete set. Each run reads up to 6 pages of 500 rows (3,000 rows,
-  current table first), so one night (6 runs) copies about 18,000 rows; a larger database takes several nights and the
-  unfinished set is resumed the next night before a new one starts.
+- **Automatic copy:** a cron every 10 minutes from 03:00 to 03:50 UTC runs the daily steps once per local day
+  (skill-estimate snapshot; deletes review idempotency keys and login attempts older than 30 days, up to 1,000 rows of
+  each per night) and writes the export to R2 in chunks, a few pages per run, as
+  `backups/YYYY-MM-DD/<table>-<n>.json`. `manifest.json` is written last and marks a complete set. Each run reads up to
+  3 pages of 500 rows (1,500 rows, current table first), so one night (6 runs) copies about 9,000 rows; a larger
+  database takes several nights and the unfinished set is resumed the next night before a new one starts. The page
+  count can be raised to at most 6 per run (3,000 rows per run, about 18,000 per night) with the `BACKUP_PAGES_PER_RUN`
+  variable (see "Free plan CPU limit" below).
   The newest 14 complete sets are kept. The chunks are read over a period of time, so a set is not a point-in-time
   snapshot. **R2 is not enabled by default** (it needs a card on the Cloudflare account): the `BACKUPS` binding is
   commented out in `apps/server/wrangler.jsonc` and, without it, the cron only takes the snapshot. To enable it:
   `pnpm --filter server exec wrangler r2 bucket create lla-backups` and uncomment `r2_buckets`.
+
+## Free plan CPU limit
+
+The Workers free plan allows about 10 ms of CPU per request and per cron run. Two steps are the heaviest; check them
+with `pnpm --filter server exec wrangler tail` (look for `exceededCpu` / "Worker exceeded CPU time limit").
+
+- **Login:** the password check runs PBKDF2-SHA256 with the iteration count stored inside `APP_PASSWORD_HASH`
+  (format `pbkdf2$sha256$<iterations>$<salt>$<hash>`; default 100000). If logins hit the CPU limit, lower it by
+  generating a **new hash**: `PBKDF2_ITERATIONS=50000 pnpm hash-password` (accepted range: 10000 or more), then
+  `pnpm --filter server exec wrangler secret put APP_PASSWORD_HASH` with the printed value. `PBKDF2_ITERATIONS` is
+  only read by `pnpm hash-password`; setting it on the Worker changes nothing, because verification always uses the
+  count embedded in the stored hash. Fewer iterations make a leaked hash cheaper to brute-force, so lower it only as
+  far as needed and keep a long password.
+- **Backup cron:** each run reads `BACKUP_PAGES_PER_RUN` pages (integer 1-6, default 3; an invalid value falls back
+  to 3 with a warning in the logs). Raise it for a faster nightly copy if the runs stay within the limit, or lower it
+  if they do not, e.g. in `apps/server/wrangler.jsonc`: `"vars": { "BACKUP_PAGES_PER_RUN": "6" }`, then deploy. A run
+  never makes more than 15 D1 queries (6 for the daily steps, 9 for the backup step).
+

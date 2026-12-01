@@ -1,9 +1,12 @@
 import { env, SELF } from "cloudflare:test";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExportFile, ExportPage, ExportRow } from "@lla/shared";
 import { getTableName } from "drizzle-orm";
 import { exportPage, USER_TABLES, userTable } from "../src/backup/export";
-import { BACKUP_QUERY_BUDGET, PAGES_PER_RUN, runBackup, runDaily, type BackupManifest } from "../src/backup/cron";
+import {
+  BACKUP_QUERY_BUDGET, CRON_QUERY_BUDGET, DEFAULT_PAGES_PER_RUN, pagesPerRun, runBackup, runDaily, type BackupManifest,
+} from "../src/backup/cron";
+import { MAINTENANCE_QUERY_BUDGET, PRUNE_AFTER_DAYS } from "../src/backup/maintenance";
 
 const BASE = "https://example.com";
 let cookie = "";
@@ -25,6 +28,7 @@ async function wipe() {
 beforeEach(async () => {
   await wipe();
   await env.DB.prepare("DELETE FROM backup_state").run();
+  await env.DB.prepare("DELETE FROM cron_state").run();
   for (;;) {
     const listed = await env.BACKUPS.list();
     if (!listed.objects.length) break;
@@ -117,7 +121,7 @@ describe("USER_TABLES", () => {
     const { results } = await env.DB.prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_%' ESCAPE '\\' AND name <> 'd1_migrations'",
     ).all<{ name: string }>();
-    const infra = ["login_attempts", "review_idempotency", "backup_state"];
+    const infra = ["login_attempts", "review_idempotency", "backup_state", "cron_state"];
     const known = new Set<string>([...USER_TABLES, ...CONTENT_TABLES, ...infra]);
     // A new table must be classified here (and exported if it holds user data).
     expect(results.map((r) => r.name).filter((n) => !known.has(n))).toEqual([]);
@@ -343,12 +347,43 @@ describe("chunked R2 backup", () => {
     expect(await objectKeys("backups/2026-02-01/")).toEqual(prog.activity_log!.chunks.slice().sort());
   });
 
+  it("reads 3 pages per run by default and up to BACKUP_PAGES_PER_RUN (1-6) when set", async () => {
+    expect(DEFAULT_PAGES_PER_RUN).toBe(3);
+    expect(BACKUP_QUERY_BUDGET).toBe(9);
+    expect(pagesPerRun({})).toBe(3);
+    expect(pagesPerRun({ BACKUP_PAGES_PER_RUN: "6" })).toBe(6);
+    expect(pagesPerRun({ BACKUP_PAGES_PER_RUN: "1" })).toBe(1);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const bad of ["0", "7", "2.5", "x", ""]) expect(pagesPerRun({ BACKUP_PAGES_PER_RUN: bad })).toBe(3);
+    expect(warn).toHaveBeenCalledTimes(5);
+    warn.mockRestore();
+
+    await env.DB.prepare(`
+      WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 4001)
+      INSERT INTO activity_log (id, module, activity_type, created_at) SELECT printf('az%04d', i), 'reviews', 'review', ${T} FROM n`).run();
+    const idx = USER_TABLES.indexOf("activity_log");
+    const chunksAfterRun = async (pages?: string) => {
+      await env.DB.prepare("DELETE FROM backup_state").run();
+      await env.DB.prepare(
+        "INSERT INTO backup_state (id, date, table_idx, cursor, progress, started_at) VALUES ('current', '2026-02-01', ?1, NULL, '{}', ?2)",
+      ).bind(idx, T).run();
+      const { db, count } = countingDb();
+      await runBackup({ DB: db, BACKUPS: env.BACKUPS, ...(pages ? { BACKUP_PAGES_PER_RUN: pages } : {}) }, new Date("2026-02-01T03:00:00Z"));
+      expect(count()).toBeLessThanOrEqual(BACKUP_QUERY_BUDGET);
+      const st = (await env.DB.prepare("SELECT progress FROM backup_state").first<{ progress: string }>())!;
+      return (JSON.parse(st.progress) as Record<string, { chunks: string[] }>).activity_log!.chunks.length;
+    };
+    expect(await chunksAfterRun()).toBe(3);
+    expect(await chunksAfterRun("6")).toBe(6);
+    expect(await chunksAfterRun("1")).toBe(1);
+  });
+
   it("moves through several small tables in one run", async () => {
     await fixture();
     const { db } = countingDb();
     await runBackup({ DB: db, BACKUPS: env.BACKUPS }, new Date("2026-02-01T03:00:00Z"));
     const st = (await env.DB.prepare("SELECT table_idx FROM backup_state").first<{ table_idx: number }>())!;
-    expect(st.table_idx).toBeGreaterThanOrEqual(PAGES_PER_RUN);
+    expect(st.table_idx).toBeGreaterThanOrEqual(DEFAULT_PAGES_PER_RUN);
   });
 
   it("keeps the 14 newest complete sets and drops older incomplete ones", async () => {
@@ -389,6 +424,46 @@ describe("chunked R2 backup", () => {
 });
 
 describe("runDaily", () => {
+  const DAY = 86_400_000;
+  const n = async (sql: string) => (await env.DB.prepare(sql).first<{ n: number }>())!.n;
+
+  it("snapshots and prunes once per local day, within the cron statement budget", async () => {
+    await call("/api/profile");
+    await env.DB.prepare("DELETE FROM skill_estimate_history").run();
+    await env.DB.prepare("DELETE FROM review_idempotency").run();
+    await env.DB.prepare("DELETE FROM login_attempts").run();
+    const now = new Date("2026-02-01T03:00:00Z");
+    const old = now.getTime() - (PRUNE_AFTER_DAYS + 1) * DAY;
+    const recent = now.getTime() - DAY;
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO review_idempotency (key, card_id, created_at) VALUES ('old', 'c', ?1), ('new', 'c', ?2)").bind(old, recent),
+      env.DB.prepare("INSERT INTO login_attempts (id, at, ok) VALUES ('l-old', ?1, 1), ('l-new', ?2, 0)").bind(old, recent),
+    ]);
+
+    const { db, count, reset } = countingDb();
+    const cronEnv = { ...env, DB: db };
+    await runDaily(cronEnv, now);
+    expect(count()).toBeLessThanOrEqual(CRON_QUERY_BUDGET);
+    expect(await n("SELECT count(*) AS n FROM skill_estimate_history")).toBe(7);
+    expect((await env.DB.prepare("SELECT key FROM review_idempotency").all()).results).toEqual([{ key: "new" }]);
+    expect((await env.DB.prepare("SELECT id FROM login_attempts").all()).results).toEqual([{ id: "l-new" }]);
+
+    // Later runs the same night skip the daily steps (2 statements to find out).
+    await env.DB.prepare("INSERT INTO review_idempotency (key, card_id, created_at) VALUES ('old2', 'c', ?1)").bind(old).run();
+    const { db: db2, count: count2 } = countingDb();
+    await runDaily({ ...env, DB: db2, BACKUPS: undefined }, new Date(now.getTime() + 600_000));
+    expect(count2()).toBeLessThanOrEqual(2);
+    expect(await n("SELECT count(*) AS n FROM review_idempotency WHERE key = 'old2'")).toBe(1);
+
+    // The next night prunes again.
+    reset();
+    await runDaily({ ...cronEnv, BACKUPS: undefined }, new Date(now.getTime() + DAY));
+    expect(count()).toBeLessThanOrEqual(MAINTENANCE_QUERY_BUDGET);
+    expect(await n("SELECT count(*) AS n FROM review_idempotency WHERE key = 'old2'")).toBe(0);
+    expect(await n("SELECT count(*) AS n FROM skill_estimate_history")).toBe(14);
+  });
+
+
   it("runs every step and rethrows failures together", async () => {
     await call("/api/profile");
     const bucket = new Proxy(env.BACKUPS, {

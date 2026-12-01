@@ -24,7 +24,7 @@ beforeEach(async () => {
   for (const t of [
     "review_logs", "activity_log", "error_events", "exercise_attempts", "srs_cards", "lexical_items", "skill_estimate_history",
     "reading_progress", "readings", "exercises",
-    "skill_estimates", "assessments", "profile",
+    "skill_estimates", "assessments", "profile", "cron_state",
   ]) await env.DB.prepare(`DELETE FROM ${t}`).run();
 });
 
