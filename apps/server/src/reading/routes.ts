@@ -6,12 +6,15 @@ import {
   tokenize, type ActivityExercise, type ItemStatus, type ReadingActivities, type ReadingDetail, type ReadingSummary,
 } from "@lla/shared";
 import type { AppEnv } from "../app";
+import { creditedSeconds, MAX_READING_SECONDS } from "../db/activity";
 import { getDb, type DB } from "../db/client";
-import { examples, exercises, lexicalItems, readingProgress, readings, skillEstimates } from "../db/schema";
+import { activityLog, examples, exercises, lexicalItems, readingProgress, readings, skillEstimates } from "../db/schema";
 import { buildClozeExercises } from "./cloze";
 import { TOP_LEMMAS } from "./frequency.generated";
 
 export const readingRoutes = new Hono<AppEnv>();
+
+export const READING_DONE_ACTIVITY = "reading_done";
 
 type ReadingRow = typeof readings.$inferSelect;
 type ExerciseRow = typeof exercises.$inferSelect;
@@ -116,10 +119,21 @@ readingRoutes.put("/:id/progress", bodyLimit({ maxSize: SMALL_BODY_BYTES, onErro
   const d = db(c);
   const r = await findReading(d, c.req.param("id"));
   if (!r) return c.json({ message: "Reading not found" }, 404);
-  const { status, position } = parsed.data;
-  const finishedAt = status === "done" ? new Date() : null;
-  await d.insert(readingProgress).values({ readingId: r.id, status, position, finishedAt })
+  const { status, position, durationMs } = parsed.data;
+  const now = new Date();
+  const finishedAt = status === "done" ? now : null;
+  const [prev] = await d.select({ status: readingProgress.status }).from(readingProgress).where(eq(readingProgress.readingId, r.id)).limit(1);
+  const upsert = d.insert(readingProgress).values({ readingId: r.id, status, position, finishedAt })
     .onConflictDoUpdate({ target: readingProgress.readingId, set: { status, position, finishedAt } });
+  if (status === "done" && prev?.status !== "done") {
+    // Becoming done is the reading's completed activity: log its study time with the progress write.
+    await d.batch([upsert, d.insert(activityLog).values({
+      module: "reading", activityType: READING_DONE_ACTIVITY, refId: r.id,
+      durationS: creditedSeconds(durationMs, MAX_READING_SECONDS), createdAt: now,
+    })]);
+  } else {
+    await upsert;
+  }
   return c.json({ status, position });
 });
 

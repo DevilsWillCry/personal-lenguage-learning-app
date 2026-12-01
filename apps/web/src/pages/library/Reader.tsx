@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { tokenize, type ReadingProgressInput } from "@lla/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { readingKeys, saveProgress, useReading } from "../../api/readings";
+import { MAX_DURATION_MS, readingKeys, saveProgress, useReading } from "../../api/readings";
 import { ReaderText, type WordSelection } from "../../components/ReaderText";
 import { SourceBadge } from "../../components/SourceBadge";
 import { WordPanel } from "../../components/WordPanel";
@@ -60,6 +60,8 @@ export function Reader() {
   const q = useReading(id);
   const [sel, setSel] = useState<WordSelection | null>(null);
   const progress = useMutation({ mutationFn: (p: ReadingProgressInput) => saveProgress(id, p) });
+  // Time on the page, reported when the text is finished (the server credits at most an hour).
+  const [openedAt] = useState(() => Date.now());
   const aloud = useReadAloud(q.data?.reading.body ?? "");
 
   const status = q.data?.progress.status;
@@ -79,7 +81,7 @@ export function Reader() {
 
   const finish = () =>
     progress.mutate(
-      { status: "done", position: reading.body.length },
+      { status: "done", position: reading.body.length, durationMs: Math.min(Math.max(0, Date.now() - openedAt), MAX_DURATION_MS) },
       {
         onSuccess: () => {
           void qc.invalidateQueries({ queryKey: readingKeys.all });

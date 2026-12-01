@@ -30,6 +30,9 @@ export const useReadingActivities = (id: string) =>
 export const createReading = (input: ReadingInput) =>
   api<ReadingSummary>("/api/readings", { method: "POST", body: JSON.stringify(input) });
 
+/** Largest `durationMs` the API accepts (one day); the server credits much less as study time. */
+export const MAX_DURATION_MS = 86_400_000;
+
 export const saveProgress = (id: string, input: ReadingProgressInput) =>
   api<ReadingProgressInput>(`${path(id)}/progress`, { method: "PUT", body: JSON.stringify(input) });
 

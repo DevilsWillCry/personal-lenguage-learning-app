@@ -101,6 +101,10 @@ describe("GET /api/progress", () => {
       { module: "reviews", activityType: "review", durationS: 600, createdAt: now },
       { module: "reviews", activityType: "review", durationS: 600, createdAt: now },
       { module: "speaking", activityType: "shadowing", durationS: 0, createdAt: now },
+      // Logged by the attempt and reading routes: their activities are counted from their own tables.
+      { module: "reading", activityType: "exercise", refId: "ex1", durationS: 60, createdAt: now },
+      { module: "reading", activityType: "reading_done", refId: "r1", durationS: 0, createdAt: now },
+      { module: "grammar", activityType: "exercise", durationS: 0, createdAt: now },
     ]);
     await db.insert(lexicalItems).values({ id: "w1", term: "w1", lemma: "w1" });
     await db.insert(srsCards).values({ id: "c1", itemId: "w1", cardType: "recall", ...cardStateToRow(newCardState(now)) });
@@ -120,7 +124,7 @@ describe("GET /api/progress", () => {
     // Counted from each module's own records; activity_log adds modules that have no table of their own.
     expect(p.activitiesCompleted).toEqual({ reviews: 2, exercises: 1, readings: 1, assessments: 1, speaking: 1 });
     expect(p.studyMinutesWeekly).toHaveLength(12);
-    expect(p.studyMinutesWeekly.at(-1)!.minutes).toBe(20);
+    expect(p.studyMinutesWeekly.at(-1)!.minutes).toBe(21);
     expect(p.assessments).toHaveLength(1);
     expect(p.assessments[0]!.finishedAt).not.toBeNull();
     expect(p.recurringErrors).toEqual([]);

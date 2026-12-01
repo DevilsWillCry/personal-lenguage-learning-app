@@ -5,9 +5,10 @@ import {
   ERROR_TAGS, ExerciseAttemptInput, gradeTypedAnswer, normalizeAnswer, type AttemptResult, type ErrorTag, type Skill,
 } from "@lla/shared";
 import type { AppEnv } from "../app";
+import { creditedSeconds, MAX_ANSWER_SECONDS } from "../db/activity";
 import { getDb, type DB } from "../db/client";
 import { defaultProfileStatements } from "../db/profile";
-import { exerciseAttempts, exercises, lexicalItems, skillEstimates } from "../db/schema";
+import { activityLog, exerciseAttempts, exercises, lexicalItems, skillEstimates } from "../db/schema";
 import { updateSkillScore } from "../domain/skills";
 import { errorEventInsert } from "../errors/record";
 import { refreshItemStatus } from "../vocab/status";
@@ -22,6 +23,9 @@ type Answer = { accepted: string[]; explanation?: string; errorTag?: string; ite
 
 /** The skill an attempt trains follows the exercise target (reading questions/clozes, grammar topics, items). */
 const SKILL_BY_TARGET: Record<ExerciseRow["targetType"], Skill> = { reading: "reading", topic: "grammar", item: "vocabulary" };
+/** activity_log module of an attempt, by exercise target. */
+const MODULE_BY_TARGET: Record<ExerciseRow["targetType"], string> = { reading: "reading", topic: "grammar", item: "vocab" };
+export const EXERCISE_ACTIVITY = "exercise";
 const SELF_ASSESSED = new Set<string>(["open_q", "free_production"]);
 /** Exercises that test an exact form: no typo tolerance (the wrong inflection must fail). */
 const EXACT_FORM = new Set<string>(["cloze", "transform", "reorder"]);
@@ -42,7 +46,7 @@ const MAX_ATTEMPT_BYTES = 64 * 1024;
 exerciseRoutes.post("/:id/attempt", bodyLimit({ maxSize: MAX_ATTEMPT_BYTES, onError: (c) => c.json({ message: "Request body too large" }, 413) }), async (c) => {
   const parsed = ExerciseAttemptInput.safeParse(await c.req.json().catch(() => undefined));
   if (!parsed.success) return c.json({ message: "Invalid input", issues: parsed.error.issues }, 400);
-  const { response, selfRating } = parsed.data;
+  const { response, selfRating, durationMs } = parsed.data;
   const db = getDb(c.env);
   const [ex] = await db.select().from(exercises).where(eq(exercises.id, c.req.param("id"))).limit(1);
   if (!ex) return c.json({ message: "Exercise not found" }, 404);
@@ -72,6 +76,10 @@ exerciseRoutes.post("/:id/attempt", bodyLimit({ maxSize: MAX_ATTEMPT_BYTES, onEr
   const writes: BatchItem[] = [
     db.insert(exerciseAttempts).values({
       exerciseId: ex.id, response, isCorrect, selfRating: selfRating ?? null, verifiedUseItemId: verifiedItemId,
+    }),
+    db.insert(activityLog).values({
+      module: MODULE_BY_TARGET[ex.targetType], activityType: EXERCISE_ACTIVITY, refId: ex.id,
+      durationS: creditedSeconds(durationMs, MAX_ANSWER_SECONDS), score: isCorrect === null ? null : Number(isCorrect), createdAt: now,
     }),
   ];
   if (isCorrect !== null && ex.cefr) {

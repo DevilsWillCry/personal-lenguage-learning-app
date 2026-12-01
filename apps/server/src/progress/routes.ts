@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { and, asc, count, desc, gte, inArray, lt, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, gte, inArray, lt, notInArray, sql } from "drizzle-orm";
 import {
   localDate, localWeeks, SKILLS,
   type AssessmentResults, type CefrLevel, type ProgressResponse, type Skill,
@@ -20,6 +20,8 @@ export const PROGRESS_WEEKS = 12;
 /** Skill history window: about six months of daily snapshots per skill. */
 const HISTORY_WEEKS = 26;
 const MAX_ASSESSMENTS = 20;
+/** activity_log modules whose activities are counted from their own tables. */
+const COUNTED_MODULES = ["reviews", "reading", "grammar", "vocab"] as const;
 
 /** Local date formatter that asks Intl once per UTC hour (daily snapshots share their hour), not once per row. */
 function localDater(timeZone: string) {
@@ -84,9 +86,10 @@ progressRoutes.get("/", async (c) => {
     db.select({ n: count() }).from(exerciseAttempts).where(and(gte(exerciseAttempts.createdAt, from), lt(exerciseAttempts.createdAt, to))),
     db.select({ n: count() }).from(readingProgress).where(and(gte(readingProgress.finishedAt, from), lt(readingProgress.finishedAt, to))),
     db.select({ n: count() }).from(assessments).where(and(gte(assessments.finishedAt, from), lt(assessments.finishedAt, to))),
-    // Modules that log activity without a table of their own (reviews are already counted above).
+    // Modules that log activity without a table of their own (reviews, exercise attempts and finished readings are
+    // counted above; their activity_log rows only carry study time).
     db.select({ module: activityLog.module, n: count() }).from(activityLog)
-      .where(and(gte(activityLog.createdAt, from), lt(activityLog.createdAt, to), ne(activityLog.module, "reviews")))
+      .where(and(gte(activityLog.createdAt, from), lt(activityLog.createdAt, to), notInArray(activityLog.module, [...COUNTED_MODULES])))
       .groupBy(activityLog.module),
     recurringErrorsQuery(db, now, 30, 10),
     db.select().from(assessments).orderBy(desc(assessments.startedAt)).limit(MAX_ASSESSMENTS),

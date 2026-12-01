@@ -1,5 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { ERROR_TAGS, type CardType, type ErrorTag, type ReviewInput, type ReviewResult } from "@lla/shared";
+import { creditedSeconds, MAX_ANSWER_SECONDS } from "../db/activity";
 import { cardRowToState, cardStateToRow } from "../db/cards";
 import type { DB } from "../db/client";
 import { getProfileSettings } from "../db/profile";
@@ -142,7 +143,8 @@ export async function applyReview(db: DB, cardId: string, input: ReviewInput, no
       module: "reviews",
       activityType: before.state === "new" ? NEW_REVIEW_ACTIVITY : REVIEW_ACTIVITY,
       refId: cardId,
-      durationS: Math.round(input.responseMs / 1000),
+      // Study time credited is capped (an abandoned card is not an hour of study); review_logs keeps the raw value.
+      durationS: creditedSeconds(input.responseMs, MAX_ANSWER_SECONDS),
       score: wasCorrect ? 1 : 0,
       createdAt: now,
     }),

@@ -215,6 +215,13 @@ describe("POST /api/reviews/:cardId", () => {
     expect(await statusOf(await review("g-recall", { rating: "again", idempotencyKey: "forgot-key-5" }))).toBe("forgotten");
   });
 
+  it("credits at most 5 minutes of study time per review but keeps the raw response time", async () => {
+    await addItem("t", "take");
+    expect((await review("t-rec", { rating: "good", responseMs: 3_600_000, idempotencyKey: "long-key-1" })).status).toBe(200);
+    expect(await count("SELECT duration_s n FROM activity_log WHERE ref_id = 't-rec'")).toBe(300);
+    expect(await count("SELECT response_ms n FROM review_logs")).toBe(3_600_000);
+  });
+
   it("records vocab.recall_failure when a recall review is rated again", async () => {
     await addItem("i", "run");
     const res = await review("i-recall", { rating: "again", responseText: "walk", idempotencyKey: "again-key-1" });

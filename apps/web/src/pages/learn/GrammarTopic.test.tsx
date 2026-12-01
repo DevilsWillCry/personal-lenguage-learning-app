@@ -56,6 +56,25 @@ describe("GrammarTopic", () => {
     expect(screen.getByText("Usa can.")).toBeInTheDocument();
   });
 
+  it("sends the time spent answering, from the first keystroke", async () => {
+    const calls: { url: string; body: string }[] = [];
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    setup();
+    fetchMock.mockImplementation(async (input, init) => {
+      calls.push({ url: String(input), body: String(init?.body) });
+      return new Response(JSON.stringify({ isCorrect: true, explanation: null, correctAnswer: null }), { status: 200 });
+    });
+    const input = await screen.findByLabelText("Your answer");
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000);
+    fireEvent.change(input, { target: { value: "c" } });
+    now.mockReturnValue(5_000);
+    fireEvent.change(input, { target: { value: "can" } });
+    now.mockReturnValue(8_000);
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith("/attempt"))).toBeDefined());
+    expect(JSON.parse(calls.find((c) => c.url.endsWith("/attempt"))!.body)).toEqual({ response: "can", durationMs: 7_000 });
+  });
+
   it("adds the topic to reviews", async () => {
     const calls = setup();
     fireEvent.click(await screen.findByRole("button", { name: "Add to reviews" }));

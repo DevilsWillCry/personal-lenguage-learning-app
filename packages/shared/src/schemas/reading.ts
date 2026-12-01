@@ -29,15 +29,22 @@ export const ReadingInput = z.object({
 });
 export type ReadingInput = z.input<typeof ReadingInput>;
 
+/** Client-measured time spent; the server clamps what it credits as study time. */
+const durationMs = z.number().int().min(0).max(86_400_000).optional();
+
 export const ReadingProgressInput = z.object({
   status: z.enum(["unread", "reading", "done"]),
   position: z.number().int().min(0).max(MAX_READING_CHARS),
+  /** Time spent reading, credited (at most 1 h) when the reading becomes done. */
+  durationMs,
 });
 export type ReadingProgressInput = z.infer<typeof ReadingProgressInput>;
 
 export const ExerciseAttemptInput = z.object({
   response: z.string().max(5000),
   selfRating: z.enum(RATINGS).optional(),
+  /** Time spent answering, credited as study time (at most 5 min). */
+  durationMs,
 });
 export type ExerciseAttemptInput = z.infer<typeof ExerciseAttemptInput>;
 

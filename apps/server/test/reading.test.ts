@@ -23,7 +23,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  for (const t of ["exercise_attempts", "error_events", "reading_progress", "examples", "srs_cards", "lexical_items", "skill_estimates"]) {
+  for (const t of ["exercise_attempts", "error_events", "reading_progress", "examples", "srs_cards", "lexical_items", "skill_estimates", "activity_log"]) {
     await env.DB.prepare(`DELETE FROM ${t}`).run();
   }
   await env.DB.prepare("DELETE FROM readings WHERE source_kind = 'user'").run();
@@ -119,6 +119,24 @@ describe("readings API", () => {
     expect(again.progress).toMatchObject({ status: "done", position: 12 });
   });
 
+  it("logs study time once when a reading becomes done, clamped to an hour", async () => {
+    const id = encodeURIComponent(READING);
+    const put = (body: unknown) => call(`/api/readings/${id}/progress`, { method: "PUT", body: JSON.stringify(body) });
+    expect((await put({ status: "reading", position: 3, durationMs: 60_000 })).status).toBe(200);
+    expect(await count("SELECT COUNT(*) n FROM activity_log")).toBe(0);
+    expect((await put({ status: "done", position: 12, durationMs: 5 * 3_600_000 })).status).toBe(200);
+    expect((await put({ status: "done", position: 12, durationMs: 60_000 })).status).toBe(200);
+    const rows = await env.DB.prepare("SELECT module, activity_type t, ref_id r, duration_s d FROM activity_log").all();
+    expect(rows.results).toEqual([{ module: "reading", t: "reading_done", r: READING, d: 3600 }]);
+    expect((await put({ status: "done", position: 1, durationMs: -1 })).status).toBe(400);
+  });
+
+  it("logs no duration when the client sends none", async () => {
+    await env.DB.prepare("DELETE FROM reading_progress").run();
+    await call(`/api/readings/${encodeURIComponent(READING)}/progress`, { method: "PUT", body: JSON.stringify({ status: "done", position: 1 }) });
+    expect(await count("SELECT duration_s n FROM activity_log WHERE activity_type = 'reading_done'")).toBe(0);
+  });
+
   it("serves activities without answers", async () => {
     await saveFromReading("i-find", "find", "The team found a bug.");
     const res = await call(`/api/readings/${encodeURIComponent(READING)}/activities`);
@@ -204,6 +222,26 @@ describe("POST /api/exercises/:id/attempt", () => {
     expect(await res.json()).toEqual({ isCorrect: null, explanation: null, correctAnswer: null });
     const row = await env.DB.prepare("SELECT is_correct c, self_rating r FROM exercise_attempts").first<{ c: number | null; r: string }>();
     expect(row).toEqual({ c: null, r: "good" });
+  });
+
+  it("logs the attempt as reading activity with its clamped duration and score", async () => {
+    const q1 = `exercise:${READING}:q1`;
+    await post(`/api/exercises/${encodeURIComponent(q1)}/attempt`, { response: "a bug", durationMs: 42_400 });
+    await post(`/api/exercises/${encodeURIComponent(q1)}/attempt`, { response: "A feature", durationMs: 3_600_000 });
+    await post(`/api/exercises/${encodeURIComponent(`exercise:${READING}:open`)}/attempt`, { response: "Yes", selfRating: "good" });
+    const rows = await env.DB.prepare("SELECT module, activity_type t, ref_id r, duration_s d, score s FROM activity_log ORDER BY duration_s").all();
+    expect(rows.results).toEqual([
+      { module: "reading", t: "exercise", r: `exercise:${READING}:open`, d: 0, s: null },
+      { module: "reading", t: "exercise", r: q1, d: 42, s: 1 },
+      { module: "reading", t: "exercise", r: q1, d: 300, s: 0 },
+    ]);
+  });
+
+  it("logs attempts at grammar topic exercises under the grammar module", async () => {
+    await env.DB.prepare("INSERT OR REPLACE INTO exercises (id, type, target_type, target_id, cefr, prompt, answer, origin, validated, created_at) VALUES ('ex-topic', 'cloze', 'topic', 'topic:x', NULL, '{\"text\":\"I ___ go.\"}', '{\"accepted\":[\"will\"]}', 'seed', 1, 0)").run();
+    await post("/api/exercises/ex-topic/attempt", { response: "will", durationMs: 5000 });
+    expect(await env.DB.prepare("SELECT module, duration_s d, score s FROM activity_log").first()).toEqual({ module: "grammar", d: 5, s: 1 });
+    await env.DB.prepare("DELETE FROM exercises WHERE id = 'ex-topic'").run();
   });
 
   it("404s on an unknown exercise and 400s on invalid input", async () => {

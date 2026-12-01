@@ -1,16 +1,27 @@
 import { useMutation } from "@tanstack/react-query";
-import type { ActivityExercise, Rating } from "@lla/shared";
-import { useState, type FormEvent, type ReactNode } from "react";
+import type { ActivityExercise, ExerciseAttemptInput, Rating } from "@lla/shared";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
-import { submitAttempt, useReading, useReadingActivities } from "../../api/readings";
+import { MAX_DURATION_MS, submitAttempt, useReading, useReadingActivities } from "../../api/readings";
 
 const RUBRIC = ["Did I answer what was asked?", "Is my meaning clear and my grammar correct?", "Did I reuse words or ideas from the text?"];
 const RATINGS: { value: Rating; label: string }[] = [
   { value: "again", label: "Not yet" }, { value: "hard", label: "With effort" }, { value: "good", label: "Good" }, { value: "easy", label: "Very good" },
 ];
 
+/**
+ * Attempt submission that also reports the time spent answering, measured from the first interaction
+ * (`touch`) to the submit, so questions shown together do not all count the whole page time.
+ */
 function useAttempt(id: string) {
-  return useMutation({ mutationFn: (input: { response: string; selfRating?: Rating }) => submitAttempt(id, input) });
+  const startedAt = useRef<number | null>(null);
+  const mutation = useMutation({ mutationFn: (input: ExerciseAttemptInput) => submitAttempt(id, input) });
+  const touch = () => {
+    startedAt.current ??= Date.now();
+  };
+  const send = (input: { response: string; selfRating?: Rating }) =>
+    mutation.mutate({ ...input, ...(startedAt.current !== null ? { durationMs: Math.min(Math.max(0, Date.now() - startedAt.current), MAX_DURATION_MS) } : {}) });
+  return { ...mutation, touch, send };
 }
 
 function Feedback({ result }: { result: { isCorrect: boolean | null; explanation: string | null; correctAnswer: string | null } }) {
@@ -30,7 +41,7 @@ export function GradedQuestion({ ex, label }: { ex: Pick<ActivityExercise, "id" 
   const done = attempt.isSuccess;
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (answer.trim() && !attempt.isPending && !done) attempt.mutate({ response: answer });
+    if (answer.trim() && !attempt.isPending && !done) attempt.send({ response: answer });
   };
   return (
     <form onSubmit={submit} className="flex flex-col gap-2 rounded-md border border-line p-3">
@@ -39,12 +50,12 @@ export function GradedQuestion({ ex, label }: { ex: Pick<ActivityExercise, "id" 
         {ex.options ? (
           ex.options.map((opt) => (
             <label key={opt} className="flex items-start gap-3 rounded-md border border-line px-3 py-2">
-              <input type="radio" name={ex.id} value={opt} checked={answer === opt} onChange={() => setAnswer(opt)} className="mt-1" />
+              <input type="radio" name={ex.id} value={opt} checked={answer === opt} onChange={() => { attempt.touch(); setAnswer(opt); }} className="mt-1" />
               <span>{opt}</span>
             </label>
           ))
         ) : (
-          <input aria-label="Your answer" value={answer} onChange={(e) => setAnswer(e.target.value)} className="rounded-md border border-line bg-surface px-3 py-2" />
+          <input aria-label="Your answer" value={answer} onChange={(e) => { attempt.touch(); setAnswer(e.target.value); }} className="rounded-md border border-line bg-surface px-3 py-2" />
         )}
       </fieldset>
       {!done && (
@@ -66,13 +77,13 @@ export function SelfAssessed({ ex, title, rubric = RUBRIC }: { ex: Pick<Activity
   const done = attempt.isSuccess;
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (text.trim() && rating && !attempt.isPending && !done) attempt.mutate({ response: text, selfRating: rating });
+    if (text.trim() && rating && !attempt.isPending && !done) attempt.send({ response: text, selfRating: rating });
   };
   return (
     <form onSubmit={submit} className="flex flex-col gap-2 rounded-md border border-line p-3">
       <h4 className="font-medium">{title}</h4>
       <p>{ex.text}</p>
-      <textarea aria-label={title} rows={5} disabled={done} value={text} onChange={(e) => setText(e.target.value)} className="rounded-md border border-line bg-surface px-3 py-2" />
+      <textarea aria-label={title} rows={5} disabled={done} value={text} onChange={(e) => { attempt.touch(); setText(e.target.value); }} className="rounded-md border border-line bg-surface px-3 py-2" />
       <ul className="list-disc pl-5 text-sm opacity-80">{rubric.map((r) => <li key={r}>{r}</li>)}</ul>
       <div role="group" aria-label="Rate your answer" className="flex flex-wrap gap-2">
         {RATINGS.map((r) => (
