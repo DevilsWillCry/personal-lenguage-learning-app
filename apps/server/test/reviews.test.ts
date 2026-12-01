@@ -155,6 +155,29 @@ describe("POST /api/reviews/:cardId", () => {
     expect(types.results.map((r) => r.card_type)).toEqual(["cloze", "production", "recall", "recognition"]);
   });
 
+  async function learnedItem(id: string) {
+    await addItem(id, id);
+    const past = new Date(Date.now() - 40 * 86_400_000);
+    await getDb(env).update(srsCards).set({
+      state: 2, stability: 30, difficulty: 5, reps: 5, scheduledDays: 30, lastReview: past, due: new Date(Date.now() - 86_400_000),
+    }).where(eq(srsCards.itemId, id));
+    await getDb(env).update(lexicalItems).set({ status: "learned" }).where(eq(lexicalItems.id, id));
+  }
+  const statusOf = async (res: Response) => ((await res.json()) as { itemStatus?: string }).itemStatus;
+
+  it("keeps a learned item forgotten after a recall lapse until recall is answered again", async () => {
+    await learnedItem("f");
+    expect(await statusOf(await review("f-recall", { rating: "again", idempotencyKey: "forgot-key-1" }))).toBe("forgotten");
+    expect(await statusOf(await review("f-rec", { rating: "good", idempotencyKey: "forgot-key-2" }))).toBe("forgotten");
+    expect(await statusOf(await review("f-recall", { rating: "good", idempotencyKey: "forgot-key-3" }))).not.toBe("forgotten");
+  });
+
+  it("marks a learned item forgotten when recognition fails first and then recall", async () => {
+    await learnedItem("g");
+    expect(await statusOf(await review("g-rec", { rating: "again", idempotencyKey: "forgot-key-4" }))).toBe("learning");
+    expect(await statusOf(await review("g-recall", { rating: "again", idempotencyKey: "forgot-key-5" }))).toBe("forgotten");
+  });
+
   it("records vocab.recall_failure when a recall review is rated again", async () => {
     await addItem("i", "run");
     const res = await review("i-recall", { rating: "again", responseText: "walk", idempotencyKey: "again-key-1" });

@@ -10,7 +10,7 @@ const review = (stability: number, over: Partial<CardState> = {}): CardState => 
   stability,
   ...over,
 });
-const base = { lastRecallRating: null, previousStatus: "new", hasVerifiedUse: false } as const;
+const base = { lastRecallRating: null, recallWasSolid: false, previousStatus: "new", hasVerifiedUse: false } as const;
 
 describe("deriveItemStatus", () => {
   it("no reps -> new", () => {
@@ -50,6 +50,21 @@ describe("deriveItemStatus", () => {
     expect(
       deriveItemStatus({ ...base, previousStatus: "consolidating", lastRecallRating: "again", cards: { recognition: review(30), recall: review(10) } }),
     ).toBe("consolidating");
+  });
+  it("stays forgotten while the last recall is still again (another card reviewed since)", () => {
+    expect(
+      deriveItemStatus({ ...base, previousStatus: "forgotten", lastRecallRating: "again", cards: { recognition: review(30), recall: review(1, { state: "relearning" }) } }),
+    ).toBe("forgotten");
+  });
+  it("a recall lapse from a solid recall card is forgotten even if the status had dropped to learning", () => {
+    expect(
+      deriveItemStatus({ ...base, previousStatus: "learning", lastRecallRating: "again", recallWasSolid: true, cards: { recognition: review(1, { state: "relearning" }), recall: review(1, { state: "relearning" }) } }),
+    ).toBe("forgotten");
+  });
+  it("a recall rated good after forgetting leaves forgotten", () => {
+    expect(
+      deriveItemStatus({ ...base, previousStatus: "forgotten", lastRecallRating: "good", cards: { recognition: review(30), recall: review(1, { state: "relearning" }) } }),
+    ).toBe("learning");
   });
   it("forgotten wins over learning when relearning after lapse", () => {
     expect(

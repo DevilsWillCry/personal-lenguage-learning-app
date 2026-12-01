@@ -3,7 +3,7 @@ import type { ItemStatus } from "@lla/shared";
 import { cardRowToState } from "../db/cards";
 import type { DB } from "../db/client";
 import { exerciseAttempts, lexicalItems, reviewLogs, srsCards } from "../db/schema";
-import { deriveItemStatus, type ItemCards } from "../domain/mastery";
+import { deriveItemStatus, STABLE_DAYS, type ItemCards } from "../domain/mastery";
 
 /** Recomputes and persists `lexical_items.status` from its cards, last recall review and verified uses. */
 export async function refreshItemStatus(db: DB, itemId: string, _now: Date): Promise<ItemStatus> {
@@ -21,14 +21,17 @@ export async function refreshItemStatus(db: DB, itemId: string, _now: Date): Pro
   }
 
   let lastRecallRating = null;
+  let recallWasSolid = false;
   if (recallId) {
     const [log] = await db
-      .select({ rating: reviewLogs.rating })
+      .select({ rating: reviewLogs.rating, stateBefore: reviewLogs.stateBefore })
       .from(reviewLogs)
       .where(eq(reviewLogs.cardId, recallId))
       .orderBy(desc(reviewLogs.reviewedAt))
       .limit(1);
     lastRecallRating = log?.rating ?? null;
+    const before = log?.stateBefore as { state?: string; stability?: number } | null | undefined;
+    recallWasSolid = before?.state === "review" && (before.stability ?? 0) >= STABLE_DAYS;
   }
 
   const [verified] = await db
@@ -40,6 +43,7 @@ export async function refreshItemStatus(db: DB, itemId: string, _now: Date): Pro
   const status = deriveItemStatus({
     cards,
     lastRecallRating,
+    recallWasSolid,
     previousStatus: item.status,
     hasVerifiedUse: !!verified,
   });

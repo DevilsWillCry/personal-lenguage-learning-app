@@ -3,9 +3,11 @@ import type { CardState } from "./srs";
 
 export type ItemCards = Partial<Record<"recognition" | "recall" | "cloze" | "production", CardState>>;
 
-const STABLE_DAYS = 21;
+export const STABLE_DAYS = 21;
 const solid = (c?: CardState): boolean => !!c && c.state === "review" && c.stability >= STABLE_DAYS;
 const inReview = (c?: CardState): boolean => !!c && c.state === "review";
+/** Statuses that prove the item was learned at some point. */
+const EVER_LEARNED = new Set<ItemStatus>(["learned", "mastered", "forgotten"]);
 
 /**
  * Derives an item's status from all its cards (spec 7.2). Precedence:
@@ -13,17 +15,23 @@ const inReview = (c?: CardState): boolean => !!c && c.state === "review";
  * Fallback: some card was reviewed but recognition and recall are not both in
  * `review` (e.g. recognition reviewed, recall still new). Conservative choice: `learning`,
  * so progress is never reported before it is earned.
+ * Forgotten: the last recall review was `again` on an item that had been learned, known either from its previous
+ * status (learned, mastered or already forgotten) or from the recall card having been solid right before that
+ * review (`recallWasSolid`), so a status that meanwhile dropped to `learning` (e.g. after a failed recognition)
+ * does not hide the lapse. It lasts until recall is answered with anything but `again`.
  */
 export function deriveItemStatus(input: {
   cards: ItemCards;
   lastRecallRating: Rating | null;
+  /** The recall card was in review with stability >= 21 just before its last review. */
+  recallWasSolid?: boolean;
   previousStatus: ItemStatus;
   hasVerifiedUse: boolean;
 }): ItemStatus {
-  const { cards, lastRecallRating, previousStatus, hasVerifiedUse } = input;
+  const { cards, lastRecallRating, recallWasSolid = false, previousStatus, hasVerifiedUse } = input;
   const present = Object.values(cards).filter((c): c is CardState => !!c);
 
-  if ((previousStatus === "learned" || previousStatus === "mastered") && lastRecallRating === "again") {
+  if (lastRecallRating === "again" && (EVER_LEARNED.has(previousStatus) || recallWasSolid)) {
     return "forgotten";
   }
   if (present.some((c) => c.state === "learning" || c.state === "relearning")) return "learning";
