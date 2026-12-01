@@ -164,6 +164,39 @@ describe("vocab API", () => {
     expect(((await (await call("/api/vocab/stats")).json()) as Record<string, number>).pending).toBe(1);
   });
 
+  it("searches with long and special-character queries (no LIKE pattern limit)", async () => {
+    await call("/api/vocab", { method: "POST", ...json({ term: "100% sure" }) });
+    await call("/api/vocab", { method: "POST", ...json({ term: "run" }) });
+    const search = async (q: string) => {
+      const res = await call(`/api/vocab?q=${encodeURIComponent(q)}`);
+      expect(res.status).toBe(200);
+      return ((await res.json()) as { term: string }[]).map((i) => i.term);
+    };
+    expect(await search("ñ".repeat(200))).toEqual([]);
+    expect(await search("_".repeat(60))).toEqual([]);
+    expect(await search("0%")).toEqual(["100% sure"]);
+    expect(await search("R_N")).toEqual([]);
+    expect(await search("RU")).toEqual(["run"]);
+  });
+
+  it("stores many senses, examples, relations and mistakes in one save", async () => {
+    const big = {
+      term: "set",
+      senses: Array.from({ length: 30 }, (_, i) => ({ definitionEn: `sense ${i}`, translationEs: `es ${i}`, usageContext: "ctx" })),
+      examples: Array.from({ length: 50 }, (_, i) => ({ sentenceEn: `Set example ${i}.`, translationEs: `Ejemplo ${i}.`, contextLabel: "work" })),
+      relations: Array.from({ length: 100 }, (_, i) => ({ relation: "related", term: `rel ${i}` })),
+      mistakes: Array.from({ length: 30 }, (_, i) => ({ wrong: `w ${i}`, right: `r ${i}`, explanation: "x" })),
+    };
+    const res = await call("/api/vocab", { method: "POST", ...json(big) });
+    expect(res.status).toBe(201);
+    const item = (await res.json()) as { id: string; senses: unknown[]; examples: unknown[]; relations: unknown[]; mistakes: unknown[] };
+    expect([item.senses.length, item.examples.length, item.relations.length, item.mistakes.length]).toEqual([30, 50, 100, 30]);
+    const put = await call(`/api/vocab/${item.id}`, { method: "PUT", ...json({ ...big, term: "set" }) });
+    expect(put.status).toBe(200);
+    expect(await count("SELECT COUNT(*) n FROM item_relations")).toBe(100);
+    expect(await count("SELECT COUNT(*) n FROM senses")).toBe(30);
+  });
+
   it("rejects bad status filter", async () => {
     expect((await call("/api/vocab?status=bogus")).status).toBe(400);
   });

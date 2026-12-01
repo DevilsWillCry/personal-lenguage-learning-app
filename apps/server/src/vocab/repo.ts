@@ -1,4 +1,5 @@
-import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, inArray, or, sql } from "drizzle-orm";
+import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 import {
   lemmaKey, localDayBounds, ITEM_STATUSES,
   type DictionaryEntry, type ItemStatus, type LexicalItemInput, type SaveFromContextInput,
@@ -58,10 +59,11 @@ export async function listItems(db: DB, f: ListFilter, now: Date): Promise<Vocab
   const conds = [];
   if (f.status) conds.push(eq(lexicalItems.status, f.status));
   if (f.q) {
-    const pat = `%${f.q.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    // instr(), not LIKE: D1 rejects LIKE patterns over 50 bytes, and no wildcard escaping is needed.
+    const needle = f.q.toLowerCase();
     conds.push(or(
-      sql`lower(${lexicalItems.term}) LIKE ${pat} ESCAPE '\\'`,
-      sql`lower(${lexicalItems.lemma}) LIKE ${pat} ESCAPE '\\'`,
+      sql`instr(lower(${lexicalItems.term}), ${needle}) > 0`,
+      sql`instr(lower(${lexicalItems.lemma}), ${needle}) > 0`,
     ));
   }
   const end = await dayEnd(db, now);
@@ -98,29 +100,35 @@ export async function itemStats(db: DB, now: Date): Promise<Record<ItemStatus | 
   return out;
 }
 
+/** Bound parameters a single D1 statement may carry (D1 caps them at 100). */
+const MAX_PARAMS = 99;
+
+/**
+ * Multi-row inserts split so each statement stays under D1's parameter cap. Rows per statement are derived from
+ * the table's column count, an upper bound on the parameters drizzle binds per row.
+ */
+function chunkedInsert<T extends SQLiteTable>(db: DB, table: T, rows: T["$inferInsert"][]) {
+  const perStmt = Math.max(1, Math.floor(MAX_PARAMS / Object.keys(getTableColumns(table)).length));
+  const out = [];
+  for (let i = 0; i < rows.length; i += perStmt) out.push(db.insert(table).values(rows.slice(i, i + perStmt)));
+  return out;
+}
+
 function childInserts(db: DB, itemId: string, input: LexicalItemInput) {
-  const stmts = [];
-  if (input.senses.length) {
-    stmts.push(db.insert(senses).values(input.senses.map((s) => ({
+  return [
+    ...chunkedInsert(db, senses, input.senses.map((s) => ({
       itemId, definitionEn: nil(s.definitionEn), translationEs: nil(s.translationEs),
       usageContext: nil(s.usageContext), register: s.register,
-    }))));
-  }
-  if (input.examples.length) {
-    stmts.push(db.insert(examples).values(input.examples.map((x) => ({
+    }))),
+    ...chunkedInsert(db, examples, input.examples.map((x) => ({
       itemId, sentenceEn: x.sentenceEn, translationEs: nil(x.translationEs), contextLabel: nil(x.contextLabel),
       origin: "manual" as const,
-    }))));
-  }
-  if (input.relations.length) {
-    stmts.push(db.insert(itemRelations).values(input.relations.map((r) => ({ itemId, relation: r.relation, term: r.term }))));
-  }
-  if (input.mistakes.length) {
-    stmts.push(db.insert(commonMistakes).values(input.mistakes.map((m) => ({
+    }))),
+    ...chunkedInsert(db, itemRelations, input.relations.map((r) => ({ itemId, relation: r.relation, term: r.term }))),
+    ...chunkedInsert(db, commonMistakes, input.mistakes.map((m) => ({
       targetType: "item" as const, targetId: itemId, wrong: m.wrong, right: m.right, explanation: nil(m.explanation),
-    }))));
-  }
-  return stmts;
+    }))),
+  ];
 }
 
 type BatchItem = Parameters<DB["batch"]>[0][number];
