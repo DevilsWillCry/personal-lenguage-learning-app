@@ -1,4 +1,17 @@
 export const DEFAULT_ITERATIONS = 100_000;
+/** Lowest count `pnpm hash-password` accepts, for logins that hit the Workers free-plan CPU limit. */
+export const MIN_ITERATIONS = 10_000;
+
+/**
+ * Iteration count for a new hash from `PBKDF2_ITERATIONS` (default 100000); null when it is not an integer
+ * >= MIN_ITERATIONS. Only hashing reads it: verification takes the count stored in the hash.
+ */
+export function parseIterations(raw: string | undefined): number | null {
+  if (raw === undefined) return DEFAULT_ITERATIONS;
+  if (!/^\d+$/.test(raw)) return null;
+  const n = Number(raw);
+  return n >= MIN_ITERATIONS ? n : null;
+}
 
 const enc = new TextEncoder();
 

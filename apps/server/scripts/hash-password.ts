@@ -1,7 +1,7 @@
 // Usage: printf '%s' 'my password' | pnpm hash-password
 // Reads the password from stdin (argv would leak into shell history) and
 // prints the hash to stdout. Store it as the APP_PASSWORD_HASH secret.
-import { DEFAULT_ITERATIONS, hashPassword } from "../src/auth/password";
+import { DEFAULT_ITERATIONS, hashPassword, MIN_ITERATIONS, parseIterations } from "../src/auth/password";
 
 async function main(): Promise<void> {
   const chunks: Buffer[] = [];
@@ -11,9 +11,9 @@ async function main(): Promise<void> {
     console.error("Usage: printf '%s' 'my password' | pnpm hash-password");
     process.exit(1);
   }
-  const iterations = Number(process.env.PBKDF2_ITERATIONS ?? DEFAULT_ITERATIONS);
-  if (!Number.isInteger(iterations) || iterations < DEFAULT_ITERATIONS) {
-    console.error(`PBKDF2_ITERATIONS must be an integer >= ${DEFAULT_ITERATIONS}`);
+  const iterations = parseIterations(process.env.PBKDF2_ITERATIONS);
+  if (iterations === null) {
+    console.error(`PBKDF2_ITERATIONS must be an integer >= ${MIN_ITERATIONS} (default ${DEFAULT_ITERATIONS})`);
     process.exit(1);
   }
   console.log(await hashPassword(pw, iterations));
